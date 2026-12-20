@@ -1,6 +1,8 @@
 package dev.spiralsmp.plugin.commands.teleport.tpa;
 
 import dev.spiralsmp.plugin.managers.CombatManager;
+import dev.spiralsmp.plugin.managers.IgnoreManager;
+import dev.spiralsmp.plugin.managers.VanishManager;
 import dev.spiralsmp.plugin.utils.MessageUtil;
 import dev.spiralsmp.plugin.utils.SoundUtil;
 import net.kyori.adventure.text.Component;
@@ -35,6 +37,20 @@ public class TpaManager implements Listener {
 
         if (senderId.equals(receiverId)) {
             sendError(sender, "You cannot send a teleport request to yourself");
+            return;
+        }
+
+        VanishManager vanishManager = VanishManager.getInstance();
+        if (vanishManager != null && !vanishManager.canSee(sender, receiver)) {
+            sendError(sender, "Player not found or is offline");
+            return;
+        }
+
+        IgnoreManager ignoreManager = IgnoreManager.getInstance();
+        if (ignoreManager != null
+                && !sender.hasPermission("spiralsmp.ignore.bypass")
+                && ignoreManager.isIgnoring(receiverId, senderId)) {
+            sendError(sender, "You cannot send a teleport request to this player");
             return;
         }
 

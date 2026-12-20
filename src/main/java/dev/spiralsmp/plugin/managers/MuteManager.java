@@ -9,11 +9,14 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
@@ -131,21 +134,37 @@ public class MuteManager implements Listener {
         return Math.max(0, expiry - System.currentTimeMillis());
     }
 
+    private static final Set<String> BLOCKED_WHISPER_COMMANDS = Set.of(
+            "/minecraft:msg", "/minecraft:tell", "/minecraft:w"
+    );
+
+    public void sendMutedNotice(Player player) {
+        long remaining = getRemainingMillis(player.getUniqueId());
+        if (remaining == -1) {
+            player.sendMessage(Component.text("You are permanently muted.").color(NamedTextColor.RED));
+        } else {
+            long minutes = (remaining / 1000) / 60;
+            long seconds = (remaining / 1000) % 60;
+            player.sendMessage(Component.text("You are muted for " + minutes + "m " + seconds + "s.").color(NamedTextColor.RED));
+        }
+        SoundUtil.ERROR.play(player);
+    }
+
     @EventHandler
     public void onPlayerChat(AsyncChatEvent event) {
         Player player = event.getPlayer();
         if (isMuted(player.getUniqueId())) {
             event.setCancelled(true);
+            sendMutedNotice(player);
+        }
+    }
 
-            long remaining = getRemainingMillis(player.getUniqueId());
-            if (remaining == -1) {
-                player.sendMessage(Component.text("You are permanently muted.").color(NamedTextColor.RED));
-            } else {
-                long minutes = (remaining / 1000) / 60;
-                long seconds = (remaining / 1000) % 60;
-                player.sendMessage(Component.text("You are muted for " + minutes + "m " + seconds + "s.").color(NamedTextColor.RED));
-            }
-            SoundUtil.ERROR.play(player);
+    @EventHandler(ignoreCancelled = true)
+    public void onCommandPreprocess(PlayerCommandPreprocessEvent event) {
+        String cmd = event.getMessage().split(" ", 2)[0].toLowerCase(Locale.ROOT);
+        if (BLOCKED_WHISPER_COMMANDS.contains(cmd) && isMuted(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+            sendMutedNotice(event.getPlayer());
         }
     }
 }

@@ -5,6 +5,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import dev.spiralsmp.plugin.managers.CombatManager;
 import dev.spiralsmp.plugin.managers.CommandCooldownManager;
+import dev.spiralsmp.plugin.managers.VanishManager;
 import dev.spiralsmp.plugin.utils.MessageUtil;
 import dev.spiralsmp.plugin.utils.SoundUtil;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
@@ -60,8 +61,13 @@ public interface SpiralCommand {
 
     static SuggestionProvider<CommandSourceStack> suggestOnlinePlayers() {
         return (ctx, builder) -> {
+            var viewer = ctx.getSource().getSender();
+            VanishManager vanishManager = VanishManager.getInstance();
             String remaining = builder.getRemaining().toLowerCase();
             for (Player p : Bukkit.getOnlinePlayers()) {
+                if (vanishManager != null && !vanishManager.canSee(viewer, p)) {
+                    continue;
+                }
                 if (p.getName().toLowerCase().startsWith(remaining)) {
                     builder.suggest(p.getName());
                 }

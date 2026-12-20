@@ -5,8 +5,13 @@ import dev.spiralsmp.plugin.commands.admin.*;
 import dev.spiralsmp.plugin.commands.backup.AutoBackupCommand;
 import dev.spiralsmp.plugin.commands.backup.BackupCommand;
 import dev.spiralsmp.plugin.commands.general.CoreCommand;
+import dev.spiralsmp.plugin.commands.general.DiscordCommand;
+import dev.spiralsmp.plugin.commands.general.IgnoreCommand;
+import dev.spiralsmp.plugin.commands.general.MsgCommand;
 import dev.spiralsmp.plugin.commands.general.PingCommand;
 import dev.spiralsmp.plugin.commands.general.PlayertimeCommand;
+import dev.spiralsmp.plugin.commands.general.ReplyCommand;
+import dev.spiralsmp.plugin.commands.general.RulesCommand;
 import dev.spiralsmp.plugin.commands.teleport.HomeCommand;
 import dev.spiralsmp.plugin.commands.teleport.HubCommand;
 import dev.spiralsmp.plugin.commands.teleport.RtpCommand;
@@ -29,15 +34,39 @@ public class CommandRegister {
 
         List<SpiralCommand> commands = new ArrayList<>();
 
-        // Core commands
+        // Core & overridden commands
         commands.add(new CoreCommand(plugin));
         commands.add(new MuteCommand());
         commands.add(new UnmuteCommand());
         commands.add(new WarnCommand());
         commands.add(new WarnCountCommand());
+        commands.add(new BanCommand());
         commands.add(new TempBanCommand());
+        commands.add(new KickCommand());
+        commands.add(new VanishCommand());
+        commands.add(new FlyCommand());
+        commands.add(new InventoryCommand());
+        commands.add(new MsgCommand());
+        commands.add(new ReplyCommand());
         commands.add(new PingCommand());
         commands.add(new PlayertimeCommand());
+
+        if (plugin.getConfig().getBoolean("modules.rules", true)) {
+            boolean hasRules = plugin.getConfig().getStringList("rules").stream()
+                    .anyMatch(line -> !line.trim().isEmpty());
+            if (hasRules) {
+                commands.add(new RulesCommand(plugin));
+            }
+        }
+
+        if (plugin.getConfig().getBoolean("modules.discord", true)
+                && !plugin.getConfig().getString("discord-link", "").trim().isEmpty()) {
+            commands.add(new DiscordCommand(plugin));
+        }
+
+        if (plugin.getConfig().getBoolean("modules.ignore", true)) {
+            commands.add(new IgnoreCommand());
+        }
 
         if (plugin.getConfig().getBoolean("modules.hub", true)) {
             commands.add(new HubCommand());

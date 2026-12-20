@@ -5,6 +5,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.spiralsmp.plugin.commands.base.CommandInfo;
 import dev.spiralsmp.plugin.commands.base.SpiralCommand;
+import dev.spiralsmp.plugin.managers.VanishManager;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
@@ -35,8 +36,12 @@ public class TpaCommand implements SpiralCommand {
                                 return builder.buildFuture();
                             }
 
+                            VanishManager vanishManager = VanishManager.getInstance();
                             String remaining = builder.getRemaining().toLowerCase();
                             for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
+                                if (vanishManager != null && !vanishManager.canSee(sender, onlinePlayer)) {
+                                    continue;
+                                }
                                 // only suggest the name if it matches what they are typing not themselves
                                 if (!onlinePlayer.equals(sender) && onlinePlayer.getName().toLowerCase().startsWith(remaining)) {
                                     builder.suggest(onlinePlayer.getName());

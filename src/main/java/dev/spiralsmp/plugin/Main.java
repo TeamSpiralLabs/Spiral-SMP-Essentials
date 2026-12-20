@@ -65,6 +65,12 @@ public class Main extends JavaPlugin {
         // Systems that are foundational and ALWAYS enabled
         getServer().getPluginManager().registerEvents(WarmupManager.getInstance(this), this);
         getServer().getPluginManager().registerEvents(CommandCooldownManager.getInstance(this), this);
+        getServer().getPluginManager().registerEvents(VanishManager.getInstance(this), this);
+        getServer().getPluginManager().registerEvents(PrivateMessageManager.getInstance(), this);
+
+        if (getConfig().getBoolean("modules.ignore", true)) {
+            getServer().getPluginManager().registerEvents(IgnoreManager.getInstance(this), this);
+        }
 
         new MuteManager(this);
         new WarnManager(this);
@@ -83,6 +89,9 @@ public class Main extends JavaPlugin {
         AfkManager.shutdown();
         WarmupManager.shutdown();
         CommandCooldownManager.shutdown();
+        VanishManager.shutdown();
+        PrivateMessageManager.shutdown();
+        IgnoreManager.shutdown();
         MuteManager.shutdown();
         WarnManager.shutdown();
 

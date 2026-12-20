@@ -30,6 +30,10 @@ public class TablistManager implements Listener {
         return instance;
     }
 
+    public static TablistManager getInstance() {
+        return instance;
+    }
+
     public static void shutdown() {
         if (instance != null) {
             if (instance.updateTask != null) {
@@ -45,20 +49,41 @@ public class TablistManager implements Listener {
         updateTask = new BukkitRunnable() {
             @Override
             public void run() {
-                var online = Bukkit.getOnlinePlayers();
-                if (online.isEmpty()) return;
-
-                Component header = buildHeader(online.size());
-                for (Player player : online) {
-                    updateTablist(player, header);
-                }
+                refreshAll();
             }
         }.runTaskTimer(plugin, 0L, intervalTicks);
     }
 
+    public void refreshAll() {
+        var online = Bukkit.getOnlinePlayers();
+        if (online.isEmpty()) return;
+
+        VanishManager vanishManager = VanishManager.getInstance();
+        int totalCount = online.size();
+        int publicCount = 0;
+        for (Player p : online) {
+            if (vanishManager == null || !vanishManager.isVanished(p.getUniqueId())) {
+                publicCount++;
+            }
+        }
+
+        Component publicHeader = buildHeader(publicCount);
+        Component staffHeader = (publicCount == totalCount) ? publicHeader : buildHeader(totalCount);
+
+        for (Player player : online) {
+            boolean seesVanished = player.hasPermission("spiralsmp.vanish.see");
+            updateTablist(player, seesVanished ? staffHeader : publicHeader);
+        }
+    }
+
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        updateTablist(event.getPlayer(), buildHeader(Bukkit.getOnlinePlayers().size()));
+        Player player = event.getPlayer();
+        VanishManager vanishManager = VanishManager.getInstance();
+        int count = vanishManager != null
+                ? vanishManager.getVisiblePlayerCount(player)
+                : Bukkit.getOnlinePlayers().size();
+        updateTablist(player, buildHeader(count));
     }
 
     private Component buildHeader(int playerCount) {

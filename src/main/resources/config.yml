@@ -14,6 +14,9 @@ modules:
   tablist: true
   end-blocker: false
   nether-blocker: false
+  rules: true
+  discord: true
+  ignore: true
 
 # General Settings
 server-name: "Server Name"
@@ -64,3 +67,9 @@ backup:
 
   # Maximum number of backup zip files to retain before deleting the oldest
   max-limit: 4
+
+# Rules Settings (leave empty [] to disable /rules)
+rules: []
+
+# Discord Settings (leave empty "" to disable /discord)
+discord-link: ""
