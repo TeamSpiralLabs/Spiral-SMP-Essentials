@@ -4,7 +4,7 @@ Make your Minecraft SMP's fun and easier while still keeping the vanilla feel.
 
 ## Requirements
 
-- **Minecraft / Server Version:** Paper 26.1+
+- **Minecraft / Server Version:** Paper 26.1 – 26.4.1+
 - **Java:** Java 25
 - _Note: Fully compatible with Geyser and Floodgate._
 
@@ -52,7 +52,8 @@ Make your Minecraft SMP's fun and easier while still keeping the vanilla feel.
 | `/mute <player> [minutes]`                     | Mute a player permanently or temporarily. | `spiralsmp.mute.admin`   |
 | `/unmute <player>`                             | Remove a player's mute.                   | `spiralsmp.unmute.admin` |
 | `/tempban <player> <minutes> [reason]`         | Temporarily ban a player.                 | `spiralsmp.ban.admin`    |
-| `/backup`                                      | Force a manual server backup.             | `spiralsmp.admin`        |
+| `/backup`                                      | Force a manual server backup.             | `spiralsmp.backup.admin` |
+| `/autobackup <start\|stop>`                    | Start or stop scheduled auto-backups.     | `spiralsmp.backup.admin` |
 
 ---
 

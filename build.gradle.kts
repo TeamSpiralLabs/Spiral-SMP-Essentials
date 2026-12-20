@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "dev.spiralsmp"
-version = "1.0.0"
+version = (findProperty("pluginVersion") as String?) ?: "1.0.0"
 description = "Make your SMP's fun and easier while still keeping the vanilla feel"
 
 java {
@@ -17,7 +17,11 @@ repositories {
 }
 
 dependencies {
-    compileOnly("io.papermc.paper:paper-api:26.1.2.build.+")
+    compileOnly("io.papermc.paper:paper-api:26.4.1.build.+")
+    testImplementation("io.papermc.paper:paper-api:26.4.1.build.+")
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 tasks {
@@ -27,6 +31,14 @@ tasks {
 
     processResources {
         filteringCharset = "UTF-8"
-        expand(project.properties)
+        inputs.property("version", project.version.toString())
+        inputs.property("description", project.description ?: "")
+        filesMatching("plugin.yml") {
+            expand("project" to project)
+        }
+    }
+
+    test {
+        useJUnitPlatform()
     }
 }

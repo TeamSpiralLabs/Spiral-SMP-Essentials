@@ -7,43 +7,77 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   publish:
-    name: Publish to Modrinth
+    name: Build, Test & Publish to Modrinth
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up JDK 25
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           java-version: "25"
           distribution: temurin
           cache: gradle
 
-      - name: Build with Gradle
-        run: ./gradlew build
+      - name: Resolve release metadata
+        id: meta
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+          IS_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          if echo "$VERSION" | grep -qiE '(alpha|dev|snapshot)'; then
+            CHANNEL="alpha"
+          elif [ "$IS_PRERELEASE" = "true" ] || echo "$VERSION" | grep -qiE '(beta|rc|pre)'; then
+            CHANNEL="beta"
+          else
+            CHANNEL="release"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build and test release jar
+        run: ./gradlew clean check build -PpluginVersion="${{ steps.meta.outputs.version }}" --no-daemon --stacktrace
 
       - name: Locate built jar
         id: jar
-        run: echo "path=$(find build/libs -maxdepth 1 -name '*.jar' | head -n 1)" >> "$GITHUB_OUTPUT"
+        run: |
+          JAR_PATH="build/libs/Spiral-SMP-Essentials-${{ steps.meta.outputs.version }}.jar"
+          test -f "$JAR_PATH"
+          unzip -p "$JAR_PATH" plugin.yml | grep -q "${{ steps.meta.outputs.version }}"
+          echo "path=$JAR_PATH" >> "$GITHUB_OUTPUT"
 
       - name: Attach jar to GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: ${{ steps.jar.outputs.path }}
+          fail_on_unmatched_files: true
 
       - name: Upload to Modrinth
         uses: cloudnode-pro/modrinth-publish@v2
         with:
           token: ${{ secrets.MODRINTH_TOKEN }}
           project: ${{ vars.MODRINTH_ID }}
-          name: ${{ github.event.release.name }}
-          version: ${{ github.event.release.tag_name }}
+          name: ${{ github.event.release.name || github.event.release.tag_name }}
+          version: ${{ steps.meta.outputs.version }}
+          channel: ${{ steps.meta.outputs.channel }}
           changelog: ${{ github.event.release.body }}
           loaders: |-
             paper
             purpur
-          game-versions: 26.1.x
+          game-versions: |-
+            26.1.x
+            26.2.x
+            26.3.x
+            26.4.x
           files: ${{ steps.jar.outputs.path }}
