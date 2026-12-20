@@ -1,24 +1,32 @@
 package dev.spiralsmp.plugin.managers;
 
 import dev.spiralsmp.plugin.Main;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+
 import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.logging.Logger;
 
 public class WarnManager {
     private static WarnManager instance;
-    private final Main plugin;
     private final Map<UUID, Integer> warns = new HashMap<>();
 
-    private File dataFile;
+    private final File dataFile;
+    private final Logger logger;
     private YamlConfiguration dataConfig;
 
     public WarnManager(Main plugin) {
-        this.plugin = plugin;
+        this(new File(plugin.getDataFolder(), "data.yml"), plugin.getLogger());
         instance = this;
+    }
+
+    WarnManager(File dataFile, Logger logger) {
+        this.dataFile = dataFile;
+        this.logger = logger;
 
         setupDataFile();
         loadWarns();
@@ -28,18 +36,23 @@ public class WarnManager {
         return instance;
     }
 
-    private void setupDataFile() {
-        if (!plugin.getDataFolder().exists()) {
-            plugin.getDataFolder().mkdir();
-        }
+    public static void shutdown() {
+        instance = null;
+    }
 
-        dataFile = new File(plugin.getDataFolder(), "data.yml");
+    private void setupDataFile() {
+        File parent = dataFile.getParentFile();
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs();
+        }
 
         if (!dataFile.exists()) {
             try {
                 dataFile.createNewFile();
             } catch (IOException e) {
-                plugin.getLogger().severe("Could not create data.yml!");
+                if (logger != null) {
+                    logger.severe("Could not create data.yml!");
+                }
             }
         }
 
@@ -47,14 +60,17 @@ public class WarnManager {
     }
 
     private void loadWarns() {
-        if (dataConfig.contains("warnings")) {
-            for (String uuidStr : dataConfig.getConfigurationSection("warnings").getKeys(false)) {
-                try {
-                    UUID uuid = UUID.fromString(uuidStr);
-                    int count = dataConfig.getInt("warnings." + uuidStr);
-                    warns.put(uuid, count);
-                } catch (IllegalArgumentException e) {
-                    plugin.getLogger().warning("Invalid UUID found in data.yml: " + uuidStr);
+        ConfigurationSection section = dataConfig.getConfigurationSection("warnings");
+        if (section == null) return;
+
+        for (String uuidStr : section.getKeys(false)) {
+            try {
+                UUID uuid = UUID.fromString(uuidStr);
+                int count = section.getInt(uuidStr);
+                warns.put(uuid, count);
+            } catch (IllegalArgumentException e) {
+                if (logger != null) {
+                    logger.warning("Invalid UUID found in data.yml: " + uuidStr);
                 }
             }
         }
@@ -70,7 +86,9 @@ public class WarnManager {
         try {
             dataConfig.save(dataFile);
         } catch (IOException e) {
-            plugin.getLogger().severe("Could not save to data.yml!");
+            if (logger != null) {
+                logger.severe("Could not save to data.yml!");
+            }
         }
     }
 

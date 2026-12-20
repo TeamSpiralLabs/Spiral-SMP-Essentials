@@ -5,6 +5,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.spiralsmp.plugin.Main;
 import dev.spiralsmp.plugin.commands.base.CommandInfo;
 import dev.spiralsmp.plugin.commands.base.SpiralCommand;
+import dev.spiralsmp.plugin.managers.CombatManager;
 import dev.spiralsmp.plugin.managers.CommandCooldownManager;
 import dev.spiralsmp.plugin.managers.WarmupManager;
 import dev.spiralsmp.plugin.utils.MessageUtil;
@@ -20,7 +21,9 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 @SuppressWarnings("UnstableApiUsage")
@@ -33,6 +36,7 @@ import java.util.concurrent.ThreadLocalRandom;
 )
 public class RtpCommand implements SpiralCommand {
     private final Main plugin;
+    private final Set<UUID> activeSearches = ConcurrentHashMap.newKeySet();
 
     // unsafe materials (prevent tp here)
     private static final Set<Material> UNSAFE_MATERIALS = Set.of(
@@ -52,20 +56,57 @@ public class RtpCommand implements SpiralCommand {
     private int executeRtp(Player player) {
         if (!passesPreChecks(player)) return 0;
 
-        int minRadius = plugin.getConfig().getInt("rtp.min-radius", 500);
-        int maxRadius = plugin.getConfig().getInt("rtp.max-radius", 5000);
+        if (player.getWorld().getEnvironment() != World.Environment.NORMAL) {
+            MessageUtil.sendErrorBar(player, "You can only use /rtp in the Overworld.");
+            SoundUtil.ERROR.play(player);
+            return 0;
+        }
+
+        UUID playerId = player.getUniqueId();
+        if (activeSearches.contains(playerId)) {
+            MessageUtil.sendErrorBar(player, "Already searching for a safe location.");
+            SoundUtil.ERROR.play(player);
+            return 0;
+        }
+
+        int minRadius = Math.max(0, plugin.getConfig().getInt("rtp.min-radius", 500));
+        int maxRadius = Math.max(minRadius, plugin.getConfig().getInt("rtp.max-radius", 5000));
 
         WarmupManager.getInstance().executeWithWarmup(player, getInfo().name(), "Searching for location", () -> {
+            if (!activeSearches.add(playerId)) {
+                MessageUtil.sendErrorBar(player, "Already searching for a safe location.");
+                SoundUtil.ERROR.play(player);
+                return;
+            }
 
-            findSafeLocation(player.getWorld(), minRadius, maxRadius).thenAccept(location -> {
-                if (location == null) {
-                    player.sendMessage(Component.text("Could not find a safe location. Please try again.").color(NamedTextColor.RED));
+            findSafeLocation(player.getWorld(), minRadius, maxRadius).whenComplete((location, error) -> {
+                if (error != null || location == null) {
+                    activeSearches.remove(playerId);
+                    if (player.isOnline()) {
+                        player.sendMessage(Component.text("Could not find a safe location. Please try again.").color(NamedTextColor.RED));
+                        SoundUtil.ERROR.play(player);
+                    }
+                    return;
+                }
+
+                if (!player.isOnline()) {
+                    activeSearches.remove(playerId);
+                    return;
+                }
+
+                CombatManager combatManager = CombatManager.getInstance();
+                if (combatManager != null && combatManager.isInCombat(player)) {
+                    activeSearches.remove(playerId);
+                    MessageUtil.sendCombatCooldownBar(player, getInfo().name(), combatManager.getRemainingSeconds(player));
                     SoundUtil.ERROR.play(player);
                     return;
                 }
 
-                player.teleportAsync(location).thenAccept(success -> {
-                    if (success) {
+                player.teleportAsync(location).whenComplete((success, tpError) -> {
+                    activeSearches.remove(playerId);
+                    if (!player.isOnline()) return;
+
+                    if (tpError == null && Boolean.TRUE.equals(success)) {
                         SoundUtil.SUCCESS.play(player);
                         MessageUtil.sendSuccessBar(player, "Randomly teleported!");
                         CommandCooldownManager.getInstance().setCooldown(player, getInfo().name());

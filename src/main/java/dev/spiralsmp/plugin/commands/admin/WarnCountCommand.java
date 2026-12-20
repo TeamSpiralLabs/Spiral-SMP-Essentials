@@ -27,15 +27,7 @@ public class WarnCountCommand implements SpiralCommand {
         return Commands.literal(getInfo().name())
                 .requires(ctx -> ctx.getSender().hasPermission(getInfo().permission()))
                 .then(Commands.argument("target", StringArgumentType.word())
-                        .suggests((ctx, builder) -> {
-                            String remaining = builder.getRemaining().toLowerCase();
-                            for (Player p : Bukkit.getOnlinePlayers()) {
-                                if (p.getName().toLowerCase().startsWith(remaining)) {
-                                    builder.suggest(p.getName());
-                                }
-                            }
-                            return builder.buildFuture();
-                        })
+                        .suggests(SpiralCommand.suggestOnlinePlayers())
                         .executes(ctx -> executeCheck(
                                 ctx.getSource(),
                                 StringArgumentType.getString(ctx, "target")
@@ -44,19 +36,19 @@ public class WarnCountCommand implements SpiralCommand {
     }
 
     private int executeCheck(CommandSourceStack source, String targetName) {
-        @SuppressWarnings("deprecation")
-        OfflinePlayer target = Bukkit.getOfflinePlayer(targetName);
+        OfflinePlayer target = Bukkit.getOfflinePlayerIfCached(targetName);
 
-        if (!target.hasPlayedBefore() && !target.isOnline()) {
+        if (target == null || (!target.hasPlayedBefore() && !target.isOnline())) {
             source.getSender().sendMessage(Component.text("Player not found.").color(NamedTextColor.RED));
             return 0;
         }
 
         int warnCount = WarnManager.getInstance().getWarns(target.getUniqueId());
+        String displayName = target.getName() != null ? target.getName() : targetName;
 
         source.getSender().sendMessage(
                 Component.text("Total Warnings for ").color(NamedTextColor.GRAY)
-                        .append(Component.text(target.getName()).color(NamedTextColor.GOLD))
+                        .append(Component.text(displayName).color(NamedTextColor.GOLD))
                         .append(Component.text(": ").color(NamedTextColor.GRAY))
                         .append(Component.text(warnCount).color(warnCount > 0 ? NamedTextColor.RED : NamedTextColor.GREEN)));
 

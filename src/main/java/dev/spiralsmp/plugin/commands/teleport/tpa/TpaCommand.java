@@ -51,9 +51,12 @@ public class TpaCommand implements SpiralCommand {
                                 Player target = ctx.getArgument("target", PlayerSelectorArgumentResolver.class)
                                         .resolve(ctx.getSource()).getFirst();
                                 tpaManager.sendRequest(sender, target);
-                            } catch (CommandSyntaxException ignored) {
+                                return Command.SINGLE_SUCCESS;
+                            } catch (CommandSyntaxException e) {
+                                dev.spiralsmp.plugin.utils.MessageUtil.sendErrorBar(sender, "Player not found.");
+                                dev.spiralsmp.plugin.utils.SoundUtil.ERROR.play(sender);
+                                return 0;
                             }
-                            return Command.SINGLE_SUCCESS;
                         }))
                 );
     }

@@ -25,15 +25,7 @@ public class WarnCommand implements SpiralCommand {
         return Commands.literal(getInfo().name())
                 .requires(ctx -> ctx.getSender().hasPermission(getInfo().permission()))
                 .then(Commands.argument("target", StringArgumentType.word())
-                        .suggests((ctx, builder) -> {
-                            String remaining = builder.getRemaining().toLowerCase();
-                            for (Player p : Bukkit.getOnlinePlayers()) {
-                                if (p.getName().toLowerCase().startsWith(remaining)) {
-                                    builder.suggest(p.getName());
-                                }
-                            }
-                            return builder.buildFuture();
-                        })
+                        .suggests(SpiralCommand.suggestOnlinePlayers())
                         .then(Commands.argument("reason", StringArgumentType.greedyString())
                                 .executes(ctx -> executeWarn(
                                         ctx.getSource(),
@@ -45,7 +37,7 @@ public class WarnCommand implements SpiralCommand {
     }
 
     private int executeWarn(CommandSourceStack source, String targetName, String reason) {
-        Player target = Bukkit.getPlayer(targetName);
+        Player target = Bukkit.getPlayerExact(targetName);
         if (target == null) {
             source.getSender().sendMessage(Component.text("Player not found or is offline.").color(NamedTextColor.RED));
             return 0;
@@ -57,7 +49,7 @@ public class WarnCommand implements SpiralCommand {
         SoundUtil.ERROR.play(target);
 
         source.getSender().sendMessage(
-                Component.text("You warned " + target.getName() + " for: " + reason).color(NamedTextColor.GREEN)
+                Component.text("You warned " + target.getName() + " (Total: " + totalWarns + ") for: " + reason).color(NamedTextColor.GREEN)
         );
 
         if (source.getSender() instanceof Player player) SoundUtil.TICK.play(player);

@@ -12,14 +12,14 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scheduler.BukkitTask;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class AfkManager implements Listener {
     private static AfkManager instance;
     private final Main plugin;
-    private final Map<UUID, Long> lastActivity = new HashMap<>();
+    private final Map<UUID, Long> lastActivity = new ConcurrentHashMap<>();
     private BukkitTask afkCheckTask;
 
     private AfkManager(Main plugin) {
@@ -31,10 +31,6 @@ public class AfkManager implements Listener {
         if (instance == null) {
             instance = new AfkManager(plugin);
         }
-        return instance;
-    }
-
-    public static AfkManager getInstance() {
         return instance;
     }
 
@@ -55,8 +51,10 @@ public class AfkManager implements Listener {
     private void startAfkCheckTask() {
         // run every 20 ticks (1 sec)
         afkCheckTask = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
-            long currentMs = System.currentTimeMillis();
             long thresholdMs = getKickThresholdMs();
+            if (thresholdMs <= 0) return;
+
+            long currentMs = System.currentTimeMillis();
 
             for (Player player : plugin.getServer().getOnlinePlayers()) {
                 if (player.hasPermission("spiralsmp.afk.bypass")) continue;
@@ -75,12 +73,8 @@ public class AfkManager implements Listener {
 
     private void updateActivity(Player player) {
         long now = System.currentTimeMillis();
-        long last = lastActivity.getOrDefault(player.getUniqueId(), 0L);
-
         // debounce
-        if (now - last > 1000) {
-            lastActivity.put(player.getUniqueId(), now);
-        }
+        lastActivity.compute(player.getUniqueId(), (id, last) -> (last == null || now - last > 1000) ? now : last);
     }
 
     @EventHandler

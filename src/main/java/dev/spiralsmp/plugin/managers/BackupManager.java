@@ -14,6 +14,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Logger;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -21,6 +23,7 @@ import java.util.zip.ZipOutputStream;
 public class BackupManager {
     private final Main plugin;
     private ScheduledTask backupTask;
+    private final AtomicBoolean backupInProgress = new AtomicBoolean(false);
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
 
     public BackupManager(Main plugin) {
@@ -32,7 +35,7 @@ public class BackupManager {
             return;
         }
 
-        long interval = plugin.getConfig().getLong("backup.interval-minutes", 240);
+        long interval = Math.max(1L, plugin.getConfig().getLong("backup.interval-minutes", 240));
         backupTask = Bukkit.getAsyncScheduler().runAtFixedRate(plugin, _ -> executeBackup(null), 1, interval, TimeUnit.MINUTES);
     }
 
@@ -50,6 +53,14 @@ public class BackupManager {
     }
 
     private void executeBackup(CommandSourceStack source) {
+        if (!backupInProgress.compareAndSet(false, true)) {
+            plugin.getLogger().warning("Skipped backup request because another backup is already running.");
+            if (source != null) {
+                source.getSender().sendRichMessage("<red>A backup is already in progress. Please wait for it to finish.</red>");
+            }
+            return;
+        }
+
         String mode = (source == null) ? "automated background" : "manual background";
         plugin.getLogger().info("Starting " + mode + " backup...");
 
@@ -58,20 +69,23 @@ public class BackupManager {
         }
 
         long startTime = System.currentTimeMillis();
-        CompletableFuture<Void> saveFuture = new CompletableFuture<>();
-
-        Bukkit.getGlobalRegionScheduler().execute(plugin, () -> {
-            try {
-                plugin.getLogger().info("Pausing world saves and flushing data to disk...");
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "save-off");
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "save-all flush");
-                saveFuture.complete(null);
-            } catch (Throwable t) {
-                saveFuture.completeExceptionally(t);
-            }
-        });
+        AtomicBoolean saveDisabled = new AtomicBoolean(false);
+        Path zipFilePath = null;
 
         try {
+            CompletableFuture<Void> saveFuture = new CompletableFuture<>();
+            Bukkit.getGlobalRegionScheduler().execute(plugin, () -> {
+                try {
+                    plugin.getLogger().info("Pausing world saves and flushing data to disk...");
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "save-off");
+                    saveDisabled.set(true);
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "save-all flush");
+                    saveFuture.complete(null);
+                } catch (Throwable t) {
+                    saveFuture.completeExceptionally(t);
+                }
+            });
+
             saveFuture.join();
 
             Path serverRoot = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
@@ -82,7 +96,7 @@ public class BackupManager {
             }
 
             String timestamp = LocalDateTime.now().format(DATE_FORMAT);
-            Path zipFilePath = backupFolder.resolve("backup_" + timestamp + ".zip");
+            zipFilePath = backupFolder.resolve("backup_" + timestamp + ".zip");
 
             try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zipFilePath))) {
                 Files.walkFileTree(serverRoot, new SimpleFileVisitor<>() {
@@ -126,22 +140,37 @@ public class BackupManager {
                 source.getSender().sendRichMessage("<green>" + completionMessage + "</green>");
             }
 
-            cleanupOldBackups(backupFolder);
+            int maxBackups = plugin.getConfig().getInt("backup.max-limit", 4);
+            cleanupOldBackups(backupFolder, maxBackups, plugin.getLogger());
 
         } catch (Exception e) {
+            if (zipFilePath != null) {
+                try {
+                    Files.deleteIfExists(zipFilePath);
+                } catch (IOException deleteEx) {
+                    plugin.getComponentLogger().warn("Failed to remove incomplete backup file: " + zipFilePath, deleteEx);
+                }
+            }
             plugin.getComponentLogger().error("Failed to process backup sequence", e);
             if (source != null) {
                 source.getSender().sendRichMessage("<red>Backup failed!</red>");
             }
         } finally {
-            Bukkit.getGlobalRegionScheduler().execute(plugin, () -> {
-                plugin.getLogger().info("Backup sequence ended. Re-enabling world saves.");
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "save-on");
-            });
+            if (saveDisabled.get() && plugin.isEnabled()) {
+                Bukkit.getGlobalRegionScheduler().execute(plugin, () -> {
+                    plugin.getLogger().info("Backup sequence ended. Re-enabling world saves.");
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "save-on");
+                });
+            }
+            backupInProgress.set(false);
         }
     }
 
-    private void cleanupOldBackups(Path backupFolder) {
+    static void cleanupOldBackups(Path backupFolder, int maxBackups, Logger logger) {
+        if (maxBackups <= 0 || !Files.isDirectory(backupFolder)) {
+            return;
+        }
+
         try (Stream<Path> stream = Files.list(backupFolder)) {
             List<Path> backups = stream
                     .filter(Files::isRegularFile)
@@ -149,18 +178,20 @@ public class BackupManager {
                     .sorted((p1, p2) -> p2.getFileName().compareTo(p1.getFileName()))
                     .toList();
 
-            int maxBackups = plugin.getConfig().getInt("backup.max-limit", 4);
-
             if (backups.size() > maxBackups) {
                 for (int i = maxBackups; i < backups.size(); i++) {
                     Path oldBackup = backups.get(i);
                     Files.deleteIfExists(oldBackup);
-                    plugin.getLogger().info("Deleted old backup: " + oldBackup.getFileName());
+                    if (logger != null) {
+                        logger.info("Deleted old backup: " + oldBackup.getFileName());
+                    }
                 }
             }
 
         } catch (IOException e) {
-            plugin.getComponentLogger().error("Failed to clean up old backups", e);
+            if (logger != null) {
+                logger.severe("Failed to clean up old backups: " + e.getMessage());
+            }
         }
     }
 }

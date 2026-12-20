@@ -27,15 +27,7 @@ public class TempBanCommand implements SpiralCommand {
         return Commands.literal(getInfo().name())
                 .requires(ctx -> ctx.getSender().hasPermission(getInfo().permission()))
                 .then(Commands.argument("target", StringArgumentType.word())
-                        .suggests((ctx, builder) -> {
-                            String remaining = builder.getRemaining().toLowerCase();
-                            for (Player p : Bukkit.getOnlinePlayers()) {
-                                if (p.getName().toLowerCase().startsWith(remaining)) {
-                                    builder.suggest(p.getName());
-                                }
-                            }
-                            return builder.buildFuture();
-                        })
+                        .suggests(SpiralCommand.suggestOnlinePlayers())
                         .then(Commands.argument("minutes", IntegerArgumentType.integer(1))
                                 // with a reason
                                 .then(Commands.argument("reason", StringArgumentType.greedyString())
@@ -58,7 +50,7 @@ public class TempBanCommand implements SpiralCommand {
     }
 
     private int executeTempBan(CommandSourceStack source, String targetName, int minutes, String reason) {
-        Player target = Bukkit.getPlayer(targetName);
+        Player target = Bukkit.getPlayerExact(targetName);
         if (target == null) {
             source.getSender().sendMessage(Component.text("Player not found or is offline.").color(NamedTextColor.RED));
             return 0;

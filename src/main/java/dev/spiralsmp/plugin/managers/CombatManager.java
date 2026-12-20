@@ -8,23 +8,27 @@ import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
-import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class CombatManager implements Listener {
     private static CombatManager instance;
     private final Main plugin;
-    private final Map<UUID, Long> combatLog = new HashMap<>();
+    private final Map<UUID, Long> combatLog = new ConcurrentHashMap<>();
     private BukkitTask actionBarTask;
 
     private CombatManager(Main plugin) {
         this.plugin = plugin;
         startActionBarTask();
+    }
+
+    CombatManager() {
+        this.plugin = null;
     }
 
     public static CombatManager getInstance(Main plugin) {
@@ -77,28 +81,31 @@ public class CombatManager implements Listener {
         }, 0L, 20L);
     }
 
-    @EventHandler
-    public void onDamage(EntityDamageEvent event) {
+    @EventHandler(ignoreCancelled = true)
+    public void onDamage(EntityDamageByEntityEvent event) {
         if (!(event.getEntity() instanceof Player victim)) return;
 
-        if (event instanceof EntityDamageByEntityEvent damageByEntity) {
-            Player attacker = null;
+        Player attacker = null;
 
-            if (damageByEntity.getDamager() instanceof Player damager) {
-                attacker = damager;
-            } else if (damageByEntity.getDamager() instanceof Projectile projectile && projectile.getShooter() instanceof Player shooter) {
-                attacker = shooter;
-            }
-
-            // prevent self inflicted
-            if (attacker != null && !attacker.equals(victim)) {
-                tag(victim);
-                tag(attacker);
-
-                updateActionBarInstantly(victim);
-                updateActionBarInstantly(attacker);
-            }
+        if (event.getDamager() instanceof Player damager) {
+            attacker = damager;
+        } else if (event.getDamager() instanceof Projectile projectile && projectile.getShooter() instanceof Player shooter) {
+            attacker = shooter;
         }
+
+        // prevent self inflicted
+        if (attacker != null && !attacker.equals(victim)) {
+            tag(victim);
+            tag(attacker);
+
+            updateActionBarInstantly(victim);
+            updateActionBarInstantly(attacker);
+        }
+    }
+
+    @EventHandler
+    public void onPlayerDeath(PlayerDeathEvent event) {
+        clearCombat(event.getEntity());
     }
 
     @EventHandler
@@ -113,7 +120,15 @@ public class CombatManager implements Listener {
     }
 
     private void tag(Player player) {
-        combatLog.put(player.getUniqueId(), System.currentTimeMillis());
+        tag(player.getUniqueId(), System.currentTimeMillis());
+        WarmupManager warmupManager = WarmupManager.getInstance();
+        if (warmupManager != null) {
+            warmupManager.cancelWarmup(player, true);
+        }
+    }
+
+    void tag(UUID playerId, long nowMs) {
+        combatLog.put(playerId, nowMs);
     }
 
     private void updateActionBarInstantly(Player player) {
@@ -125,9 +140,14 @@ public class CombatManager implements Listener {
     }
 
     public boolean isInCombat(Player player) {
-        if (!combatLog.containsKey(player.getUniqueId())) return false;
-        long timeSinceLastAttack = System.currentTimeMillis() - combatLog.get(player.getUniqueId());
-        return timeSinceLastAttack < getCooldownMs();
+        return isInCombat(player.getUniqueId(), System.currentTimeMillis(), getCooldownMs());
+    }
+
+    boolean isInCombat(UUID playerId, long nowMs, long cooldownMs) {
+        if (cooldownMs <= 0) return false;
+        Long taggedAt = combatLog.get(playerId);
+        if (taggedAt == null) return false;
+        return (nowMs - taggedAt) < cooldownMs;
     }
 
     public void clearCombat(Player player) {
@@ -136,8 +156,12 @@ public class CombatManager implements Listener {
     }
 
     public long getRemainingSeconds(Player player) {
-        if (!isInCombat(player)) return 0;
-        long timeLeft = getCooldownMs() - (System.currentTimeMillis() - combatLog.get(player.getUniqueId()));
+        return getRemainingSeconds(player.getUniqueId(), System.currentTimeMillis(), getCooldownMs());
+    }
+
+    long getRemainingSeconds(UUID playerId, long nowMs, long cooldownMs) {
+        if (!isInCombat(playerId, nowMs, cooldownMs)) return 0;
+        long timeLeft = cooldownMs - (nowMs - combatLog.get(playerId));
         return (timeLeft / 1000) + 1;
     }
 }

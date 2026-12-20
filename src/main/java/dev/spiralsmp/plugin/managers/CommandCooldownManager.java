@@ -6,17 +6,21 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class CommandCooldownManager implements Listener {
     private static CommandCooldownManager instance;
     private final Main plugin;
-    private final Map<UUID, Map<String, Long>> cooldowns = new HashMap<>();
+    private final Map<UUID, Map<String, Long>> cooldowns = new ConcurrentHashMap<>();
 
     private CommandCooldownManager(Main plugin) {
         this.plugin = plugin;
+    }
+
+    CommandCooldownManager() {
+        this.plugin = null;
     }
 
     public static CommandCooldownManager getInstance(Main plugin) {
@@ -42,12 +46,25 @@ public class CommandCooldownManager implements Listener {
     }
 
     public boolean isOnCooldown(Player player, String commandName) {
-        long cooldownMs = getCooldownMs(commandName);
-        if (cooldownMs <= 0) return false;
-        Map<String, Long> playerCooldowns = cooldowns.get(player.getUniqueId());
-        if (playerCooldowns == null || !playerCooldowns.containsKey(commandName)) return false;
+        return isOnCooldown(player.getUniqueId(), commandName, getCooldownMs(commandName));
+    }
 
-        return System.currentTimeMillis() < playerCooldowns.get(commandName);
+    boolean isOnCooldown(UUID playerId, String commandName, long cooldownMs) {
+        if (cooldownMs <= 0) return false;
+        Map<String, Long> playerCooldowns = cooldowns.get(playerId);
+        if (playerCooldowns == null) return false;
+
+        Long expiration = playerCooldowns.get(commandName);
+        if (expiration == null) return false;
+
+        if (System.currentTimeMillis() >= expiration) {
+            playerCooldowns.remove(commandName, expiration);
+            if (playerCooldowns.isEmpty()) {
+                cooldowns.remove(playerId, playerCooldowns);
+            }
+            return false;
+        }
+        return true;
     }
 
     public long getRemainingSeconds(Player player, String commandName) {
@@ -59,15 +76,29 @@ public class CommandCooldownManager implements Listener {
     }
 
     public void setCooldown(Player player, String commandName) {
-        long cooldownMs = getCooldownMs(commandName);
+        setCooldown(player.getUniqueId(), commandName, getCooldownMs(commandName));
+    }
+
+    void setCooldown(UUID playerId, String commandName, long cooldownMs) {
         if (cooldownMs <= 0) return;
 
-        cooldowns.computeIfAbsent(player.getUniqueId(), k -> new HashMap<>())
-                 .put(commandName, System.currentTimeMillis() + cooldownMs);
+        cooldowns.computeIfAbsent(playerId, k -> new ConcurrentHashMap<>())
+                .put(commandName, System.currentTimeMillis() + cooldownMs);
+    }
+
+    void pruneExpired(UUID playerId) {
+        Map<String, Long> playerCooldowns = cooldowns.get(playerId);
+        if (playerCooldowns == null) return;
+
+        long now = System.currentTimeMillis();
+        playerCooldowns.entrySet().removeIf(entry -> now >= entry.getValue());
+        if (playerCooldowns.isEmpty()) {
+            cooldowns.remove(playerId, playerCooldowns);
+        }
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        cooldowns.remove(event.getPlayer().getUniqueId());
+        pruneExpired(event.getPlayer().getUniqueId());
     }
 }

@@ -24,7 +24,7 @@ public class BackupCommand implements SpiralCommand {
     @Override
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal(getInfo().name())
-                .requires(source -> source.getSender().isOp())
+                .requires(source -> source.getSender().hasPermission(getInfo().permission()))
                 .executes(ctx -> {
                     backupManager.runManualBackup(ctx.getSource());
                     return Command.SINGLE_SUCCESS;

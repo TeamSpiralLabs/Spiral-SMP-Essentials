@@ -70,6 +70,12 @@ public class WarmupManager implements Listener {
 
             @Override
             public void run() {
+                if (!player.isOnline()) {
+                    activeTasks.remove(player.getUniqueId());
+                    startLocations.remove(player.getUniqueId());
+                    this.cancel();
+                    return;
+                }
                 if (timeLeft <= 0) {
                     player.sendActionBar(Component.empty());
                     activeTasks.remove(player.getUniqueId());
@@ -116,7 +122,7 @@ public class WarmupManager implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
         if (event.getEntity() instanceof Player player) {
             if (activeTasks.containsKey(player.getUniqueId())) {
