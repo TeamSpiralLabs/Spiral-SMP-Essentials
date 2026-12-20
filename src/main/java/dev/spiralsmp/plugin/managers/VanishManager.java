@@ -2,12 +2,19 @@ package dev.spiralsmp.plugin.managers;
 
 import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
 import dev.spiralsmp.plugin.Main;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
@@ -19,9 +26,11 @@ public class VanishManager implements Listener {
     private static VanishManager instance;
     private final Main plugin;
     private final Set<UUID> vanished = ConcurrentHashMap.newKeySet();
+    private ScheduledTask actionBarTask;
 
     private VanishManager(Main plugin) {
         this.plugin = plugin;
+        startActionBarTask();
     }
 
     VanishManager() {
@@ -41,9 +50,33 @@ public class VanishManager implements Listener {
 
     public static void shutdown() {
         if (instance != null) {
+            if (instance.actionBarTask != null) {
+                instance.actionBarTask.cancel();
+                instance.actionBarTask = null;
+            }
             instance.vanished.clear();
             instance = null;
         }
+    }
+
+    private void startActionBarTask() {
+        if (plugin == null) return;
+        actionBarTask = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, task -> {
+            if (vanished.isEmpty()) return;
+
+            CombatManager combatManager = CombatManager.getInstance();
+            WarmupManager warmupManager = WarmupManager.getInstance();
+            Component vanishedBar = Component.text("You are currently vanished", NamedTextColor.AQUA);
+
+            for (UUID playerId : vanished) {
+                Player player = Bukkit.getPlayer(playerId);
+                if (player == null || !player.isOnline()) continue;
+                if (combatManager != null && combatManager.isInCombat(player)) continue;
+                if (warmupManager != null && warmupManager.hasActiveWarmup(playerId)) continue;
+
+                player.getScheduler().run(plugin, t -> player.sendActionBar(vanishedBar), null);
+            }
+        }, 1L, 40L);
     }
 
     public boolean toggleVanish(Player player) {
@@ -125,8 +158,8 @@ public class VanishManager implements Listener {
         }
 
         TablistManager tablist = TablistManager.getInstance();
-        if (tablist != null) {
-            tablist.refreshAll();
+        if (tablist != null && plugin != null && plugin.isEnabled()) {
+            Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> tablist.refreshAll(), 1L);
         }
     }
 
@@ -152,6 +185,27 @@ public class VanishManager implements Listener {
     public void onEntityTarget(EntityTargetLivingEntityEvent event) {
         if (event.getTarget() instanceof Player target && isVanished(target.getUniqueId())) {
             event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onItemPickup(EntityPickupItemEvent event) {
+        if (event.getEntity() instanceof Player player && isVanished(player.getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPhysicalInteract(PlayerInteractEvent event) {
+        if (event.getAction() == Action.PHYSICAL && isVanished(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onPlayerDeath(PlayerDeathEvent event) {
+        if (isVanished(event.getEntity().getUniqueId())) {
+            event.deathMessage(null);
         }
     }
 }

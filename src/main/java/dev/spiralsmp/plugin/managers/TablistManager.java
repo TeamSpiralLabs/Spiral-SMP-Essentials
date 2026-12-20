@@ -1,6 +1,7 @@
 package dev.spiralsmp.plugin.managers;
 
 import dev.spiralsmp.plugin.Main;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -10,13 +11,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 
 public class TablistManager implements Listener {
     private static TablistManager instance;
     private final Main plugin;
-    private BukkitTask updateTask;
+    private ScheduledTask updateTask;
 
     private TablistManager(Main plugin) {
         this.plugin = plugin;
@@ -38,6 +37,7 @@ public class TablistManager implements Listener {
         if (instance != null) {
             if (instance.updateTask != null) {
                 instance.updateTask.cancel();
+                instance.updateTask = null;
             }
             instance = null;
         }
@@ -46,12 +46,16 @@ public class TablistManager implements Listener {
     private void startUpdateTask() {
         long intervalSeconds = plugin.getConfig().getLong("tablist-update-interval-seconds", 5);
         long intervalTicks = Math.max(1, intervalSeconds) * 20L;
-        updateTask = new BukkitRunnable() {
-            @Override
-            public void run() {
-                refreshAll();
-            }
-        }.runTaskTimer(plugin, 0L, intervalTicks);
+        updateTask = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, task -> refreshAll(), 1L, intervalTicks);
+    }
+
+    public void reload() {
+        if (updateTask != null) {
+            updateTask.cancel();
+            updateTask = null;
+        }
+        startUpdateTask();
+        refreshAll();
     }
 
     public void refreshAll() {
@@ -71,8 +75,8 @@ public class TablistManager implements Listener {
         Component staffHeader = (publicCount == totalCount) ? publicHeader : buildHeader(totalCount);
 
         for (Player player : online) {
-            boolean seesVanished = player.hasPermission("spiralsmp.vanish.see");
-            updateTablist(player, seesVanished ? staffHeader : publicHeader);
+            Component header = player.hasPermission("spiralsmp.vanish.see") ? staffHeader : publicHeader;
+            player.getScheduler().run(plugin, task -> updateTablist(player, header), null);
         }
     }
 
@@ -83,7 +87,8 @@ public class TablistManager implements Listener {
         int count = vanishManager != null
                 ? vanishManager.getVisiblePlayerCount(player)
                 : Bukkit.getOnlinePlayers().size();
-        updateTablist(player, buildHeader(count));
+        Component header = buildHeader(count);
+        player.getScheduler().run(plugin, task -> updateTablist(player, header), null);
     }
 
     private Component buildHeader(int playerCount) {
@@ -97,6 +102,7 @@ public class TablistManager implements Listener {
     }
 
     private void updateTablist(Player player, Component header) {
+        if (!player.isOnline()) return;
 
         // footer
         long playTicks = player.getStatistic(Statistic.PLAY_ONE_MINUTE);
@@ -132,11 +138,21 @@ public class TablistManager implements Listener {
             pingColor = NamedTextColor.RED;
         }
 
-        Component tabName = Component.text(player.getName()).color(NamedTextColor.WHITE)
+        VanishManager vanishManager = VanishManager.getInstance();
+        boolean isVanished = vanishManager != null && vanishManager.isVanished(player.getUniqueId());
+
+        Component prefix = isVanished
+                ? Component.text("[", NamedTextColor.DARK_GRAY)
+                        .append(Component.text("V", NamedTextColor.AQUA))
+                        .append(Component.text("] ", NamedTextColor.DARK_GRAY))
+                : Component.empty();
+
+        Component tabName = prefix
+                .append(Component.text(player.getName(), NamedTextColor.WHITE))
                 .append(Component.space())
-                .append(Component.text("[").color(NamedTextColor.DARK_GRAY))
-                .append(Component.text(ping + "ms").color(pingColor))
-                .append(Component.text("]").color(NamedTextColor.DARK_GRAY));
+                .append(Component.text("[", NamedTextColor.DARK_GRAY))
+                .append(Component.text(ping + "ms", pingColor))
+                .append(Component.text("]", NamedTextColor.DARK_GRAY));
 
         player.playerListName(tabName);
     }

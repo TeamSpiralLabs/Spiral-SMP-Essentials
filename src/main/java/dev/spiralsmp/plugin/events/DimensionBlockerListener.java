@@ -8,16 +8,16 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class DimensionBlockerListener implements Listener {
     private static final long MESSAGE_COOLDOWN_MS = 3000;
 
     private final PlayerTeleportEvent.TeleportCause blockedCause;
     private final String dimensionName;
-    private final Map<UUID, Long> messageCooldowns = new HashMap<>();
+    private final Map<UUID, Long> messageCooldowns = new ConcurrentHashMap<>();
 
     public DimensionBlockerListener(PlayerTeleportEvent.TeleportCause blockedCause, String dimensionName) {
         this.blockedCause = blockedCause;

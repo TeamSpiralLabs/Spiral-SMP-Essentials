@@ -68,6 +68,14 @@ backup:
   # Maximum number of backup zip files to retain before deleting the oldest
   max-limit: 4
 
+  # Top-level directories or files under the server root to exclude from backups
+  exclude:
+    - "libraries"
+    - "versions"
+    - "cache"
+    - "bundler"
+    - "logs"
+
 # Rules Settings (leave empty [] to disable /rules)
 rules: []
 

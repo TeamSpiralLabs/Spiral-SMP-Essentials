@@ -1,5 +1,6 @@
 package dev.spiralsmp.plugin.managers;
 
+import dev.spiralsmp.plugin.utils.AsyncFileSaver;
 import dev.spiralsmp.plugin.utils.SoundUtil;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
@@ -13,7 +14,6 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -26,17 +26,22 @@ public class MuteManager implements Listener {
     private final Map<UUID, Long> mutedPlayers = new ConcurrentHashMap<>();
     private final File storageFile;
     private final Logger logger;
-    private final Object saveLock = new Object();
+    private final boolean asyncSaves;
 
     public MuteManager(JavaPlugin plugin) {
-        this(new File(plugin.getDataFolder(), "mutes.yml"), plugin.getLogger());
+        this(new File(plugin.getDataFolder(), "mutes.yml"), plugin.getLogger(), true);
         instance = this;
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
 
     MuteManager(File storageFile, Logger logger) {
+        this(storageFile, logger, false);
+    }
+
+    private MuteManager(File storageFile, Logger logger, boolean asyncSaves) {
         this.storageFile = storageFile;
         this.logger = logger;
+        this.asyncSaves = asyncSaves;
         loadMutes();
     }
 
@@ -80,24 +85,15 @@ public class MuteManager implements Listener {
     }
 
     private void saveMutes() {
-        synchronized (saveLock) {
-            File parent = storageFile.getParentFile();
-            if (parent != null && !parent.exists()) {
-                parent.mkdirs();
-            }
-
-            YamlConfiguration config = new YamlConfiguration();
-            for (Map.Entry<UUID, Long> entry : mutedPlayers.entrySet()) {
-                config.set("mutes." + entry.getKey(), entry.getValue());
-            }
-
-            try {
-                config.save(storageFile);
-            } catch (IOException e) {
-                if (logger != null) {
-                    logger.severe("Could not save to mutes.yml!");
-                }
-            }
+        YamlConfiguration config = new YamlConfiguration();
+        for (Map.Entry<UUID, Long> entry : mutedPlayers.entrySet()) {
+            config.set("mutes." + entry.getKey(), entry.getValue());
+        }
+        String payload = config.saveToString();
+        if (asyncSaves) {
+            AsyncFileSaver.writeAsync(storageFile, payload, logger);
+        } else {
+            AsyncFileSaver.writeSync(storageFile, payload, logger);
         }
     }
 

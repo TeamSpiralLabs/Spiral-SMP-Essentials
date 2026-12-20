@@ -5,6 +5,7 @@ import dev.spiralsmp.plugin.commands.teleport.tpa.TpaManager;
 import dev.spiralsmp.plugin.events.DimensionBlockerListener;
 import dev.spiralsmp.plugin.managers.*;
 import dev.spiralsmp.plugin.registry.HelpRegistry;
+import dev.spiralsmp.plugin.utils.AsyncFileSaver;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -12,9 +13,15 @@ import org.bukkit.plugin.java.JavaPlugin;
 public class Main extends JavaPlugin {
     private BackupManager backupManager;
 
+    public BackupManager getBackupManager() {
+        return backupManager;
+    }
+
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        getConfig().options().copyDefaults(true);
+        saveConfig();
 
         // Backups
         if (getConfig().getBoolean("modules.backups", true)) {
@@ -72,6 +79,7 @@ public class Main extends JavaPlugin {
             getServer().getPluginManager().registerEvents(IgnoreManager.getInstance(this), this);
         }
 
+        LocationManager.getInstance(this);
         new MuteManager(this);
         new WarnManager(this);
 
@@ -92,8 +100,10 @@ public class Main extends JavaPlugin {
         VanishManager.shutdown();
         PrivateMessageManager.shutdown();
         IgnoreManager.shutdown();
+        LocationManager.shutdown();
         MuteManager.shutdown();
         WarnManager.shutdown();
+        AsyncFileSaver.flushAndShutdown();
 
         getLogger().info("Spiral-SMP-Essentials disabled");
     }

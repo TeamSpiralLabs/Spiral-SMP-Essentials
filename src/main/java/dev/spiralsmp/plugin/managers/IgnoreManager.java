@@ -1,6 +1,7 @@
 package dev.spiralsmp.plugin.managers;
 
 import dev.spiralsmp.plugin.Main;
+import dev.spiralsmp.plugin.utils.AsyncFileSaver;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -9,7 +10,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -23,15 +23,20 @@ public class IgnoreManager implements Listener {
     private final Map<UUID, Set<UUID>> ignoredMap = new ConcurrentHashMap<>();
     private final File storageFile;
     private final Logger logger;
-    private final Object saveLock = new Object();
+    private final boolean asyncSaves;
 
     private IgnoreManager(Main plugin) {
-        this(new File(plugin.getDataFolder(), "ignores.yml"), plugin.getLogger());
+        this(new File(plugin.getDataFolder(), "ignores.yml"), plugin.getLogger(), true);
     }
 
     IgnoreManager(File storageFile, Logger logger) {
+        this(storageFile, logger, false);
+    }
+
+    private IgnoreManager(File storageFile, Logger logger, boolean asyncSaves) {
         this.storageFile = storageFile;
         this.logger = logger;
+        this.asyncSaves = asyncSaves;
         loadIgnores();
     }
 
@@ -85,27 +90,18 @@ public class IgnoreManager implements Listener {
     }
 
     private void saveIgnores() {
-        synchronized (saveLock) {
-            File parent = storageFile.getParentFile();
-            if (parent != null && !parent.exists()) {
-                parent.mkdirs();
+        YamlConfiguration config = new YamlConfiguration();
+        for (Map.Entry<UUID, Set<UUID>> entry : ignoredMap.entrySet()) {
+            if (!entry.getValue().isEmpty()) {
+                List<String> list = entry.getValue().stream().map(UUID::toString).sorted().toList();
+                config.set("ignores." + entry.getKey(), list);
             }
-
-            YamlConfiguration config = new YamlConfiguration();
-            for (Map.Entry<UUID, Set<UUID>> entry : ignoredMap.entrySet()) {
-                if (!entry.getValue().isEmpty()) {
-                    List<String> list = entry.getValue().stream().map(UUID::toString).sorted().toList();
-                    config.set("ignores." + entry.getKey(), list);
-                }
-            }
-
-            try {
-                config.save(storageFile);
-            } catch (IOException e) {
-                if (logger != null) {
-                    logger.severe("Could not save to ignores.yml!");
-                }
-            }
+        }
+        String payload = config.saveToString();
+        if (asyncSaves) {
+            AsyncFileSaver.writeAsync(storageFile, payload, logger);
+        } else {
+            AsyncFileSaver.writeSync(storageFile, payload, logger);
         }
     }
 

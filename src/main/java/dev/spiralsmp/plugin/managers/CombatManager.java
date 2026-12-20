@@ -1,8 +1,10 @@
 package dev.spiralsmp.plugin.managers;
 
 import dev.spiralsmp.plugin.Main;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
@@ -10,7 +12,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Map;
 import java.util.UUID;
@@ -20,7 +21,7 @@ public class CombatManager implements Listener {
     private static CombatManager instance;
     private final Main plugin;
     private final Map<UUID, Long> combatLog = new ConcurrentHashMap<>();
-    private BukkitTask actionBarTask;
+    private ScheduledTask actionBarTask;
 
     private CombatManager(Main plugin) {
         this.plugin = plugin;
@@ -46,6 +47,7 @@ public class CombatManager implements Listener {
         if (instance != null) {
             if (instance.actionBarTask != null) {
                 instance.actionBarTask.cancel();
+                instance.actionBarTask = null;
             }
             instance.combatLog.clear();
             instance = null;
@@ -57,7 +59,7 @@ public class CombatManager implements Listener {
     }
 
     private void startActionBarTask() {
-        actionBarTask = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
+        actionBarTask = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, task -> {
             long currentMs = System.currentTimeMillis();
             long cooldownMs = getCooldownMs();
 
@@ -67,18 +69,20 @@ public class CombatManager implements Listener {
 
                 long elapsed = currentMs - entry.getValue();
                 if (elapsed >= cooldownMs) {
-                    player.sendActionBar(Component.text("You are no longer in combat", NamedTextColor.GREEN));
+                    player.getScheduler().run(plugin, t ->
+                            player.sendActionBar(Component.text("You are no longer in combat", NamedTextColor.GREEN)), null);
                     return true;
                 } else {
                     long secondsLeft = ((cooldownMs - elapsed) / 1000) + 1;
-                    player.sendActionBar(
-                            Component.text("In Combat ", NamedTextColor.RED)
-                                    .append(Component.text(secondsLeft + "s", NamedTextColor.GOLD))
-                    );
+                    player.getScheduler().run(plugin, t ->
+                            player.sendActionBar(
+                                    Component.text("In Combat ", NamedTextColor.RED)
+                                            .append(Component.text(secondsLeft + "s", NamedTextColor.GOLD))
+                            ), null);
                     return false;
                 }
             });
-        }, 0L, 20L);
+        }, 1L, 20L);
     }
 
     @EventHandler(ignoreCancelled = true)

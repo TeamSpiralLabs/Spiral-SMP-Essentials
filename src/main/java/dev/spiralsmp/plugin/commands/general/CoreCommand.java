@@ -7,6 +7,8 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.spiralsmp.plugin.Main;
 import dev.spiralsmp.plugin.commands.base.CommandInfo;
 import dev.spiralsmp.plugin.commands.base.SpiralCommand;
+import dev.spiralsmp.plugin.managers.BackupManager;
+import dev.spiralsmp.plugin.managers.TablistManager;
 import dev.spiralsmp.plugin.registry.CommandEntry;
 import dev.spiralsmp.plugin.registry.HelpRegistry;
 import dev.spiralsmp.plugin.utils.SoundUtil;
@@ -131,6 +133,17 @@ public class CoreCommand implements SpiralCommand {
 
     private int reloadConfig(CommandSourceStack source) {
         plugin.reloadConfig();
+
+        TablistManager tablist = TablistManager.getInstance();
+        if (tablist != null) {
+            tablist.reload();
+        }
+
+        BackupManager backupManager = plugin.getBackupManager();
+        if (backupManager != null) {
+            backupManager.reload();
+        }
+
         source.getSender().sendMessage(
                 Component.text("Spiral SMP configuration reloaded successfully from config.yml!").color(NamedTextColor.GREEN)
         );

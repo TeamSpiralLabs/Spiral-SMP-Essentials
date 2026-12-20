@@ -2,5 +2,6 @@ name: Spiral-SMP-Essentials
 version: "${project.version}"
 main: dev.spiralsmp.plugin.Main
 api-version: "1.20.6"
+folia-supported: true
 description: Make your SMP's fun and easier while still keeping the vanilla feel
 authors: [TeamSpiralLabs]

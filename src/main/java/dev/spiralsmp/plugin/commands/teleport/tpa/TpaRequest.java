@@ -1,6 +1,6 @@
 package dev.spiralsmp.plugin.commands.teleport.tpa;
 
-import org.bukkit.scheduler.BukkitTask;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
 import java.util.UUID;
 
@@ -8,7 +8,7 @@ final class TpaRequest {
     private final UUID sender;
     private final UUID receiver;
     private final long timestamp;
-    private BukkitTask expirationTask;
+    private volatile ScheduledTask expirationTask;
 
     TpaRequest(UUID sender, UUID receiver, long timestamp) {
         this.sender = sender;
@@ -28,13 +28,14 @@ final class TpaRequest {
         return timestamp;
     }
 
-    void setExpirationTask(BukkitTask task) {
+    void setExpirationTask(ScheduledTask task) {
         this.expirationTask = task;
     }
 
     void cancelExpiration() {
-        if (expirationTask != null) {
-            expirationTask.cancel();
+        ScheduledTask task = expirationTask;
+        if (task != null) {
+            task.cancel();
             expirationTask = null;
         }
     }

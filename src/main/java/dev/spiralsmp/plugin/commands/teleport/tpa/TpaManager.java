@@ -7,6 +7,7 @@ import dev.spiralsmp.plugin.utils.MessageUtil;
 import dev.spiralsmp.plugin.utils.SoundUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -14,17 +15,18 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 public class TpaManager implements Listener {
     private final Plugin plugin;
-    private final Map<UUID, Map<UUID, TpaRequest>> incoming = new HashMap<>();
-    private final Map<UUID, Map<UUID, TpaRequest>> outgoing = new HashMap<>();
+    private final Object stateLock = new Object();
+    private final Map<UUID, Map<UUID, TpaRequest>> incoming = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<UUID, TpaRequest>> outgoing = new ConcurrentHashMap<>();
 
     public TpaManager(Plugin plugin) {
         this.plugin = plugin;
@@ -54,15 +56,17 @@ public class TpaManager implements Listener {
             return;
         }
 
-        if (hasIncomingFrom(receiverId, senderId)) {
-            sendError(sender, "You already have a pending teleport request to " + receiver.getName());
-            return;
+        TpaRequest request;
+        synchronized (stateLock) {
+            if (hasIncomingFrom(receiverId, senderId)) {
+                sendError(sender, "You already have a pending teleport request to " + receiver.getName());
+                return;
+            }
+            request = new TpaRequest(senderId, receiverId, System.currentTimeMillis());
+            index(request);
         }
 
-        TpaRequest request = new TpaRequest(senderId, receiverId, System.currentTimeMillis());
-        index(request);
-
-        long expirationSeconds = plugin.getConfig().getLong("tpa-expiration-seconds", 120L);
+        long expirationSeconds = Math.max(1L, plugin.getConfig().getLong("tpa-expiration-seconds", 120L));
         long expirationTicks = expirationSeconds * 20L;
 
         MessageUtil.sendSuccessBar(sender, "Teleport request sent to " + receiver.getName());
@@ -71,8 +75,8 @@ public class TpaManager implements Listener {
         receiver.sendMessage(buildRequestPrompt(sender, expirationSeconds));
         SoundUtil.TICK.play(receiver);
 
-        request.setExpirationTask(plugin.getServer().getScheduler()
-                .runTaskLater(plugin, () -> expireRequest(request), expirationTicks));
+        request.setExpirationTask(Bukkit.getGlobalRegionScheduler()
+                .runDelayed(plugin, task -> expireRequest(request), expirationTicks));
     }
 
     private Component buildRequestPrompt(Player sender, long expirationSeconds) {
@@ -159,7 +163,7 @@ public class TpaManager implements Listener {
         Player sender = plugin.getServer().getPlayer(request.sender());
         removeRequest(request);
 
-        MessageUtil.sendActionBar(receiver, Component.text("You denied the teleport request from " + nameOf(sender, "that player") + "").color(NamedTextColor.YELLOW));
+        MessageUtil.sendActionBar(receiver, Component.text("You denied the teleport request from " + nameOf(sender, "that player")).color(NamedTextColor.YELLOW));
         SoundUtil.CANCELLED.play(receiver);
 
         if (sender != null) {
@@ -202,7 +206,7 @@ public class TpaManager implements Listener {
 
     private Iterable<String> onlineNamesOf(Map<UUID, TpaRequest> pending) {
         if (pending == null || pending.isEmpty()) return List.of();
-        return pending.keySet().stream()
+        return List.copyOf(pending.keySet()).stream()
                 .map(plugin.getServer()::getPlayer)
                 .filter(Objects::nonNull)
                 .map(Player::getName)
@@ -217,12 +221,28 @@ public class TpaManager implements Listener {
 
     public void cleanupOnQuit(Player quitter) {
         UUID quitId = quitter.getUniqueId();
+        Map<UUID, TpaRequest> theirIncoming;
+        Map<UUID, TpaRequest> theirOutgoing;
 
-        Map<UUID, TpaRequest> theirIncoming = incoming.remove(quitId);
+        synchronized (stateLock) {
+            theirIncoming = incoming.remove(quitId);
+            if (theirIncoming != null) {
+                for (TpaRequest request : theirIncoming.values()) {
+                    request.cancelExpiration();
+                    unindexOutgoing(request);
+                }
+            }
+            theirOutgoing = outgoing.remove(quitId);
+            if (theirOutgoing != null) {
+                for (TpaRequest request : theirOutgoing.values()) {
+                    request.cancelExpiration();
+                    unindexIncoming(request);
+                }
+            }
+        }
+
         if (theirIncoming != null) {
             for (TpaRequest request : theirIncoming.values()) {
-                request.cancelExpiration();
-                unindexOutgoing(request);
                 Player sender = plugin.getServer().getPlayer(request.sender());
                 if (sender != null) {
                     MessageUtil.sendErrorBar(sender, quitter.getName() + " left the game. Your teleport request to them was cancelled");
@@ -231,11 +251,8 @@ public class TpaManager implements Listener {
             }
         }
 
-        Map<UUID, TpaRequest> theirOutgoing = outgoing.remove(quitId);
         if (theirOutgoing != null) {
             for (TpaRequest request : theirOutgoing.values()) {
-                request.cancelExpiration();
-                unindexIncoming(request);
                 Player target = plugin.getServer().getPlayer(request.receiver());
                 if (target != null) {
                     MessageUtil.sendActionBar(target, Component.text("The teleport request from " + quitter.getName() + " was cancelled because they left the game").color(NamedTextColor.GRAY));
@@ -250,28 +267,34 @@ public class TpaManager implements Listener {
     }
 
     private void index(TpaRequest request) {
-        incoming.computeIfAbsent(request.receiver(), id -> new HashMap<>()).put(request.sender(), request);
-        outgoing.computeIfAbsent(request.sender(), id -> new HashMap<>()).put(request.receiver(), request);
+        incoming.computeIfAbsent(request.receiver(), id -> new ConcurrentHashMap<>()).put(request.sender(), request);
+        outgoing.computeIfAbsent(request.sender(), id -> new ConcurrentHashMap<>()).put(request.receiver(), request);
     }
 
     private void removeRequest(TpaRequest request) {
-        request.cancelExpiration();
-        unindexIncoming(request);
-        unindexOutgoing(request);
+        synchronized (stateLock) {
+            request.cancelExpiration();
+            unindexIncoming(request);
+            unindexOutgoing(request);
+        }
     }
 
     private boolean removeIfStillActive(TpaRequest request) {
-        Map<UUID, TpaRequest> pending = incoming.get(request.receiver());
-        if (pending == null || pending.get(request.sender()) != request) return false;
-        removeRequest(request);
-        return true;
+        synchronized (stateLock) {
+            Map<UUID, TpaRequest> pending = incoming.get(request.receiver());
+            if (pending == null || pending.get(request.sender()) != request) return false;
+            request.cancelExpiration();
+            unindexIncoming(request);
+            unindexOutgoing(request);
+            return true;
+        }
     }
 
     private void unindexIncoming(TpaRequest request) {
         Map<UUID, TpaRequest> pending = incoming.get(request.receiver());
         if (pending != null) {
             pending.remove(request.sender());
-            if (pending.isEmpty()) incoming.remove(request.receiver());
+            if (pending.isEmpty()) incoming.remove(request.receiver(), pending);
         }
     }
 
@@ -279,7 +302,7 @@ public class TpaManager implements Listener {
         Map<UUID, TpaRequest> pending = outgoing.get(request.sender());
         if (pending != null) {
             pending.remove(request.receiver());
-            if (pending.isEmpty()) outgoing.remove(request.sender());
+            if (pending.isEmpty()) outgoing.remove(request.sender(), pending);
         }
     }
 

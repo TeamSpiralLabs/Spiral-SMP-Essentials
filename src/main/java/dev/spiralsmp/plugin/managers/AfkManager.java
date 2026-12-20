@@ -2,8 +2,10 @@ package dev.spiralsmp.plugin.managers;
 
 import dev.spiralsmp.plugin.Main;
 import io.papermc.paper.event.player.AsyncChatEvent;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -11,7 +13,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.scheduler.BukkitTask;
+
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,7 +22,7 @@ public class AfkManager implements Listener {
     private static AfkManager instance;
     private final Main plugin;
     private final Map<UUID, Long> lastActivity = new ConcurrentHashMap<>();
-    private BukkitTask afkCheckTask;
+    private ScheduledTask afkCheckTask;
 
     private AfkManager(Main plugin) {
         this.plugin = plugin;
@@ -38,6 +40,7 @@ public class AfkManager implements Listener {
         if (instance != null) {
             if (instance.afkCheckTask != null) {
                 instance.afkCheckTask.cancel();
+                instance.afkCheckTask = null;
             }
             instance.lastActivity.clear();
             instance = null;
@@ -50,7 +53,7 @@ public class AfkManager implements Listener {
 
     private void startAfkCheckTask() {
         // run every 20 ticks (1 sec)
-        afkCheckTask = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
+        afkCheckTask = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, task -> {
             long thresholdMs = getKickThresholdMs();
             if (thresholdMs <= 0) return;
 
@@ -62,13 +65,15 @@ public class AfkManager implements Listener {
                 long lastActive = lastActivity.getOrDefault(player.getUniqueId(), currentMs);
 
                 if (currentMs - lastActive >= thresholdMs) {
-                    player.kick(
-                            Component.text("You have been kicked for being AFK for too long.", NamedTextColor.RED)
-                    );
                     lastActivity.remove(player.getUniqueId());
+                    player.getScheduler().run(plugin, t -> {
+                        if (player.isOnline()) {
+                            player.kick(Component.text("You have been kicked for being AFK for too long.", NamedTextColor.RED));
+                        }
+                    }, null);
                 }
             }
-        }, 0L, 20L);
+        }, 1L, 20L);
     }
 
     private void updateActivity(Player player) {

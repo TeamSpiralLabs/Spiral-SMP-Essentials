@@ -10,7 +10,9 @@ import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -24,6 +26,7 @@ public class BackupManager {
     private ScheduledTask backupTask;
     private final AtomicBoolean backupInProgress = new AtomicBoolean(false);
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
+    private static final List<String> DEFAULT_EXCLUDES = List.of("libraries", "versions", "cache", "bundler", "logs");
 
     public BackupManager(Main plugin) {
         this.plugin = plugin;
@@ -43,6 +46,13 @@ public class BackupManager {
         if (backupTask != null) {
             backupTask.cancel();
             backupTask = null;
+        }
+    }
+
+    public void reload() {
+        if (backupTask != null && !backupTask.isCancelled()) {
+            stopAutoBackup();
+            startAutoBackup();
         }
     }
 
@@ -94,6 +104,11 @@ public class BackupManager {
                 Files.createDirectories(backupFolder);
             }
 
+            List<String> configuredExcludes = plugin.getConfig().isList("backup.exclude")
+                    ? plugin.getConfig().getStringList("backup.exclude")
+                    : DEFAULT_EXCLUDES;
+            Set<Path> excludedPaths = resolveExclusions(serverRoot, backupFolder, configuredExcludes);
+
             String timestamp = LocalDateTime.now().format(DATE_FORMAT);
             zipFilePath = backupFolder.resolve("backup_" + timestamp + ".zip");
 
@@ -101,7 +116,7 @@ public class BackupManager {
                 Files.walkFileTree(serverRoot, new SimpleFileVisitor<>() {
                     @Override
                     public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
-                        if (dir.equals(backupFolder)) {
+                        if (excludedPaths.contains(dir.toAbsolutePath().normalize())) {
                             return FileVisitResult.SKIP_SUBTREE;
                         }
                         return FileVisitResult.CONTINUE;
@@ -109,7 +124,8 @@ public class BackupManager {
 
                     @Override
                     public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                        if (file.getFileName().toString().equals("session.lock")) {
+                        if (excludedPaths.contains(file.toAbsolutePath().normalize())
+                                || file.getFileName().toString().equals("session.lock")) {
                             return FileVisitResult.CONTINUE;
                         }
 
@@ -163,6 +179,23 @@ public class BackupManager {
             }
             backupInProgress.set(false);
         }
+    }
+
+    static Set<Path> resolveExclusions(Path serverRoot, Path backupFolder, List<String> configuredExcludes) {
+        Path normalizedRoot = serverRoot.toAbsolutePath().normalize();
+        Set<Path> exclusions = new HashSet<>();
+        exclusions.add(backupFolder.toAbsolutePath().normalize());
+
+        if (configuredExcludes != null) {
+            for (String entry : configuredExcludes) {
+                if (entry == null || entry.isBlank()) continue;
+                Path candidate = normalizedRoot.resolve(entry.trim()).normalize();
+                if (candidate.startsWith(normalizedRoot)) {
+                    exclusions.add(candidate);
+                }
+            }
+        }
+        return exclusions;
     }
 
     static void cleanupOldBackups(Path backupFolder, int maxBackups, Logger logger) {
