@@ -45,8 +45,12 @@ public class TablistManager implements Listener {
         updateTask = new BukkitRunnable() {
             @Override
             public void run() {
-                for (Player player : Bukkit.getOnlinePlayers()) {
-                    updateTablist(player);
+                var online = Bukkit.getOnlinePlayers();
+                if (online.isEmpty()) return;
+
+                Component header = buildHeader(online.size());
+                for (Player player : online) {
+                    updateTablist(player, header);
                 }
             }
         }.runTaskTimer(plugin, 0L, intervalTicks);
@@ -54,18 +58,20 @@ public class TablistManager implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        updateTablist(event.getPlayer());
+        updateTablist(event.getPlayer(), buildHeader(Bukkit.getOnlinePlayers().size()));
     }
 
-    private void updateTablist(Player player) {
+    private Component buildHeader(int playerCount) {
         String serverNameFormat = plugin.getConfig().getString("tablist-server-name", "Server Name");
 
-        // header
-        Component header = Component.text("\n")
+        return Component.text("\n")
                 .append(MiniMessage.miniMessage().deserialize(serverNameFormat))
                 .append(Component.text("\n"))
-                .append(Component.text(Bukkit.getOnlinePlayers().size() + " Players", NamedTextColor.WHITE))
+                .append(Component.text(playerCount + " Players", NamedTextColor.WHITE))
                 .append(Component.text("\n"));
+    }
+
+    private void updateTablist(Player player, Component header) {
 
         // footer
         long playTicks = player.getStatistic(Statistic.PLAY_ONE_MINUTE);

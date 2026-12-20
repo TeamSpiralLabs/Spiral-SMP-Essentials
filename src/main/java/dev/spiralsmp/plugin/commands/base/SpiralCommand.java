@@ -2,6 +2,7 @@ package dev.spiralsmp.plugin.commands.base;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import dev.spiralsmp.plugin.managers.CombatManager;
 import dev.spiralsmp.plugin.managers.CommandCooldownManager;
 import dev.spiralsmp.plugin.utils.MessageUtil;
@@ -9,6 +10,7 @@ import dev.spiralsmp.plugin.utils.SoundUtil;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import java.util.function.ToIntFunction;
@@ -54,5 +56,17 @@ public interface SpiralCommand {
             return 0;
         }
         return action.applyAsInt(player);
+    }
+
+    static SuggestionProvider<CommandSourceStack> suggestOnlinePlayers() {
+        return (ctx, builder) -> {
+            String remaining = builder.getRemaining().toLowerCase();
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (p.getName().toLowerCase().startsWith(remaining)) {
+                    builder.suggest(p.getName());
+                }
+            }
+            return builder.buildFuture();
+        };
     }
 }

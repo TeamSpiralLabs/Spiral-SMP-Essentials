@@ -6,6 +6,9 @@ import dev.spiralsmp.plugin.utils.SoundUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 
 import java.util.Comparator;
@@ -16,7 +19,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-public class TpaManager {
+public class TpaManager implements Listener {
     private final Plugin plugin;
     private final Map<UUID, Map<UUID, TpaRequest>> incoming = new HashMap<>();
     private final Map<UUID, Map<UUID, TpaRequest>> outgoing = new HashMap<>();
@@ -191,6 +194,11 @@ public class TpaManager {
     }
 
     // cleanup if disconnected
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        cleanupOnQuit(event.getPlayer());
+    }
+
     public void cleanupOnQuit(Player quitter) {
         UUID quitId = quitter.getUniqueId();
 
@@ -260,7 +268,7 @@ public class TpaManager {
     }
 
     private void withIncoming(Player receiver, String senderName, Consumer<TpaRequest> action) {
-        Player sender = plugin.getServer().getPlayer(senderName);
+        Player sender = plugin.getServer().getPlayerExact(senderName);
         if (sender == null) {
             sendError(receiver, "That player is no longer online");
             return;
@@ -275,7 +283,7 @@ public class TpaManager {
     }
 
     private void withOutgoing(Player sender, String receiverName, Consumer<TpaRequest> action) {
-        Player receiver = plugin.getServer().getPlayer(receiverName);
+        Player receiver = plugin.getServer().getPlayerExact(receiverName);
         if (receiver == null) {
             sendError(sender, "That player is no longer online");
             return;
