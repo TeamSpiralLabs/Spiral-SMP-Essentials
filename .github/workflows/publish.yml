@@ -12,8 +12,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Build, Test & Publish to Modrinth
+  verify-latest:
+    name: Verify Paper 26.4.1 Compatibility (Java 25)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -23,6 +23,27 @@ jobs:
         uses: actions/setup-java@v6
         with:
           java-version: "25"
+          distribution: temurin
+          cache: gradle
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Test against Paper 26.4.1
+        run: ./gradlew check -PpaperApiVersion="26.4.1.build.+" -PjavaVersion="25" --no-daemon --stacktrace
+
+  publish:
+    name: Build Universal Jar & Publish to Modrinth
+    needs: verify-latest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: "21"
           distribution: temurin
           cache: gradle
 
@@ -46,7 +67,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build and test release jar
+      - name: Build and test universal Java 21 release jar
         run: ./gradlew clean check build -PpluginVersion="${{ steps.meta.outputs.version }}" --no-daemon --stacktrace
 
       - name: Locate built jar
@@ -76,6 +97,8 @@ jobs:
             paper
             purpur
           game-versions: |-
+            1.20.6
+            1.21.x
             26.1.x
             26.2.x
             26.3.x

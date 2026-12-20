@@ -1,24 +1,25 @@
 # Spiral-SMP-Essentials
 
-Make your Minecraft SMP's fun and easier while still keeping the vanilla feel.
+Make your Minecraft SMPs fun and easier while still keeping the vanilla feel.
 
 ## Requirements
 
-- **Minecraft / Server Version:** Paper 26.1 – 26.4.1+
-- **Java:** Java 25
-- _Note: Fully compatible with Geyser and Floodgate._
+- **Minecraft / Server Version:** Paper / Purpur 1.20.6 – 26.4.1+
+- **Java:** Java 21+ (Java 25 for Minecraft 26.x)
+- _Note: Compatible with Geyser and Floodgate._
 
 ---
 
 ## Features
 
 - **Combat Logging:** Prevents players from running escape commands (like `/spawn` or `/tpa`) while in combat.
-- **Command Warmups & Cooldowns:** Fully configurable delays to commands.
+- **Command Warmups & Cooldowns:** Configurable delays and cooldowns for teleport commands.
 - **Automated Backups:** Zip your server's data at configurable intervals with a maximum retention limit.
 - **World Management:** Restrict access to the Nether and The End with simple toggles.
 - **AFK Management:** Automatically kicks players who are inactive for too long.
-- **Administration Tools:** `/warn`, `/warncount`, `/mute`, `/unmute`, `/tempban`.
-- **Teleportation:** `/tpa`, `/home`, `/hub`,`/rtp`.
+- **Administration Tools:** `/warn`, `/warncount`, `/mute`, `/unmute`, `/ban`, `/tempban`, `/kick`, `/vanish`, `/fly`, `/inventory`.
+- **Social & Info:** `/msg`, `/reply`, `/ignore` (`/block`), `/rules`, `/discord`.
+- **Teleportation:** `/tpa`, `/home`, `/hub`, `/rtp`.
 
 ---
 
@@ -26,68 +27,90 @@ Make your Minecraft SMP's fun and easier while still keeping the vanilla feel.
 
 ### Player Commands
 
-| Command           | Description                           |
-| :---------------- | :------------------------------------ |
-| `/spiralsmp help` | View all available commands.          |
-| `/spiralsmp info` | View plugin version and details.      |
-| `/ping`           | Check your current latency.           |
-| `/playertime`     | Check your total playtime.            |
-| `/tpa <player>`   | Send a teleport request.              |
-| `/tpaccept`       | Accept a teleport request.            |
-| `/tpdeny`         | Deny a teleport request.              |
-| `/tpcancel`       | Cancel an outgoing request.           |
-| `/home`           | Teleport to your home.                |
-| `/hub`            | Teleport to the server hub.           |
-| `/rtp`            | Randomly teleport to a safe location. |
+| Command                    | Aliases                   | Description                                                      |
+| :------------------------- | :------------------------ | :--------------------------------------------------------------- |
+| `/spiralsmp help [page]`   | —                         | View all available commands.                                     |
+| `/spiralsmp info`          | —                         | View plugin version and details.                                 |
+| `/ping`                    | —                         | Check your current latency.                                      |
+| `/playertime`              | `/playtime`, `/pt`        | Check your total playtime.                                       |
+| `/rules`                   | —                         | View the server rules (auto-disabled if `rules` is empty).       |
+| `/discord`                 | —                         | View the Discord link (auto-disabled if `discord-link` is empty).|
+| `/msg <player> <message>`  | `/tell`, `/w`, `/whisper` | Send a private message to an online player.                      |
+| `/reply <message>`         | `/r`                      | Reply to your last private message partner.                      |
+| `/ignore <player\|list>`   | `/block`                  | Ignore or unignore a player's chat, `/msg`, and `/tpa` requests. |
+| `/tpa <player>`            | —                         | Send a teleport request.                                         |
+| `/tpaccept [player]`       | —                         | Accept a teleport request.                                       |
+| `/tpdeny [player]`         | —                         | Deny a teleport request.                                         |
+| `/tpcancel [player]`       | —                         | Cancel an outgoing teleport request.                             |
+| `/home`                    | `/base`                   | Teleport to your respawn point.                                  |
+| `/hub`                     | `/spawn`, `/lobby`        | Teleport to the world spawn.                                     |
+| `/rtp`                     | `/randomtp`               | Randomly teleport to a safe Overworld location.                  |
 
 ### Admin Commands
 
-| Command                                        | Description                               | Permission               |
-| :--------------------------------------------- | :---------------------------------------- | :----------------------- |
-| `/spiralsmp reload`                            | Reload the `config.yml` into memory.      | `spiralsmp.admin`        |
-| `/spiralsmp config list`                       | View the status of all modules.           | `spiralsmp.admin`        |
-| `/spiralsmp config module <name> <true/false>` | Enable or disable modules in-game.        | `spiralsmp.admin`        |
-| `/warn <player> <reason>`                      | Send a massive warning title to a player. | `spiralsmp.warn.admin`   |
-| `/warncount <player>`                          | Check how many warnings a player has.     | `spiralsmp.warn.admin`   |
-| `/mute <player> [minutes]`                     | Mute a player permanently or temporarily. | `spiralsmp.mute.admin`   |
-| `/unmute <player>`                             | Remove a player's mute.                   | `spiralsmp.unmute.admin` |
-| `/tempban <player> <minutes> [reason]`         | Temporarily ban a player.                 | `spiralsmp.ban.admin`    |
-| `/backup`                                      | Force a manual server backup.             | `spiralsmp.backup.admin` |
-| `/autobackup <start\|stop>`                    | Start or stop scheduled auto-backups.     | `spiralsmp.backup.admin` |
+| Command                                        | Aliases             | Description                                     | Permission                  |
+| :--------------------------------------------- | :------------------ | :---------------------------------------------- | :-------------------------- |
+| `/spiralsmp reload`                            | —                   | Reload `config.yml` into memory.                | `spiralsmp.admin`           |
+| `/spiralsmp config list`                       | —                   | View the status of all modules.                 | `spiralsmp.admin`           |
+| `/spiralsmp config module <name> <true/false>` | —                   | Enable or disable modules in-game.              | `spiralsmp.admin`           |
+| `/warn <player> <reason>`                      | —                   | Issue a warning to a player and notify them.    | `spiralsmp.warn.admin`      |
+| `/warncount <player>`                          | `/warnings`         | Check how many warnings a player has.           | `spiralsmp.warn.admin`      |
+| `/mute <player> [minutes]`                     | —                   | Mute a player permanently or temporarily.       | `spiralsmp.mute.admin`      |
+| `/unmute <player>`                             | —                   | Remove a player's mute.                         | `spiralsmp.unmute.admin`    |
+| `/ban <player> [reason]`                       | —                   | Permanently ban a player.                       | `spiralsmp.ban.admin`       |
+| `/tempban <player> <minutes> [reason]`         | —                   | Temporarily ban a player.                       | `spiralsmp.ban.admin`       |
+| `/kick <player> [reason]`                      | —                   | Kick a player from the server.                  | `spiralsmp.kick.admin`      |
+| `/vanish`                                      | `/v`                | Hide from players, tablist, `/msg`, and `/tpa`. | `spiralsmp.vanish.admin`    |
+| `/fly [player]`                                | —                   | Toggle flight mode for yourself or a target.    | `spiralsmp.fly.admin`       |
+| `/inventory <player>`                          | `/invsee`, `/inv`   | View and edit a player's inventory live.        | `spiralsmp.inventory.admin` |
+| `/backup`                                      | —                   | Force a manual server backup.                   | `spiralsmp.backup.admin`    |
+| `/autobackup <start\|stop>`                    | —                   | Start or stop scheduled auto-backups.           | `spiralsmp.backup.admin`    |
+
+### Additional Permissions
+
+- `spiralsmp.vanish.see` — See vanished staff in-world, in tablist, in tab-completion, and via `/msg` or `/tpa`.
+- `spiralsmp.ignore.bypass` — Prevent other players from blocking your chat, `/msg`, or `/tpa` requests.
+- `spiralsmp.afk.bypass` — Exempt a player from automatic AFK kicks.
 
 ---
 
-## Configuration (`config.yml`)
+## Configuration (`config.yml`) & Data Files
 
-The plugin generates a default `config.yml` on the first run.
+The plugin generates a default `config.yml` on the first run. Persistent player state is stored automatically in `plugins/Spiral-SMP-Essentials/`:
+- `data.yml` — Player warning counts
+- `mutes.yml` — Active temporary and permanent mutes
+- `ignores.yml` — Player ignore/block lists
 
 ```yaml
 # Modules (Enable / Disable commands or systems)
 modules:
   backups: true
+  rtp: true
   tpa: true
   home: true
   hub: true
   combat-log: true
-  tablist: true
-  end-blocker: true
-  nether-blocker: true
-  rtp: true
   afk-kicker: true
+  tablist: true
+  end-blocker: false
+  nether-blocker: false
+  rules: true
+  discord: true
+  ignore: true
 
 # General Settings
-server-name: "Spiral SMP"
+server-name: "Server Name"
 
 # Command Settings
 command-cooldowns:
+  rtp: 120
   home: 5
   hub: 5
-  rtp: 120
 
 command-warmups:
+  rtp: 5
   home: 5
   hub: 5
-  rtp: 5
 
 combat-cooldown-seconds: 10
 
@@ -105,8 +128,16 @@ tpa-expiration-seconds: 120
 
 # Tablist Settings
 tablist-update-interval-seconds: 5
+tablist-server-name: "Server Name"
 
 # Backup Settings
 backup:
   interval-minutes: 240
   max-limit: 4
+
+# Rules Settings (leave empty [] to disable /rules)
+rules: []
+
+# Discord Settings (leave empty "" to disable /discord)
+discord-link: ""
+```

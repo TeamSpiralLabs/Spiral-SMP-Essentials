@@ -16,16 +16,33 @@ concurrency:
 
 jobs:
   build:
-    name: Build & Test (Java 25)
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Paper 1.20.6 (Java 21)
+            java: "21"
+            paper: "1.20.6-R0.1-SNAPSHOT"
+            upload: true
+          - name: Paper 1.21.11 (Java 21)
+            java: "21"
+            paper: "1.21.11-R0.1-SNAPSHOT"
+            upload: false
+          - name: Paper 26.4.1 (Java 25)
+            java: "25"
+            paper: "26.4.1.build.+"
+            upload: false
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up JDK 25
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: "25"
+          java-version: ${{ matrix.java }}
           distribution: temurin
           cache: gradle
 
@@ -33,7 +50,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build and run tests
-        run: ./gradlew check build --no-daemon --stacktrace
+        run: ./gradlew check build -PpaperApiVersion="${{ matrix.paper }}" -PjavaVersion="${{ matrix.java }}" --no-daemon --stacktrace
 
       - name: Verify plugin jar
         run: |
@@ -46,12 +63,13 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-reports
+          name: test-reports-${{ matrix.java }}-${{ matrix.paper }}
           path: build/reports/tests/test/
           retention-days: 7
           if-no-files-found: ignore
 
-      - name: Upload build artifact
+      - name: Upload universal Java 21 build artifact
+        if: matrix.upload
         uses: actions/upload-artifact@v7
         with:
           name: Spiral-SMP-Essentials-jar

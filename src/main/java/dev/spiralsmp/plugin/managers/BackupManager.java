@@ -4,7 +4,6 @@ import dev.spiralsmp.plugin.Main;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
-import org.jspecify.annotations.NonNull;
 
 import java.io.IOException;
 import java.nio.file.*;
@@ -36,7 +35,7 @@ public class BackupManager {
         }
 
         long interval = Math.max(1L, plugin.getConfig().getLong("backup.interval-minutes", 240));
-        backupTask = Bukkit.getAsyncScheduler().runAtFixedRate(plugin, _ -> executeBackup(null), 1, interval, TimeUnit.MINUTES);
+        backupTask = Bukkit.getAsyncScheduler().runAtFixedRate(plugin, task -> executeBackup(null), 1, interval, TimeUnit.MINUTES);
     }
 
     // NOTE: this only cancels the currently scheduled/runtime task
@@ -49,7 +48,7 @@ public class BackupManager {
 
     // Manual backup
     public void runManualBackup(CommandSourceStack source) {
-        Bukkit.getAsyncScheduler().runNow(plugin, _ -> executeBackup(source));
+        Bukkit.getAsyncScheduler().runNow(plugin, task -> executeBackup(source));
     }
 
     private void executeBackup(CommandSourceStack source) {
@@ -101,7 +100,7 @@ public class BackupManager {
             try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zipFilePath))) {
                 Files.walkFileTree(serverRoot, new SimpleFileVisitor<>() {
                     @Override
-                    public @NonNull FileVisitResult preVisitDirectory(@NonNull Path dir, @NonNull BasicFileAttributes attrs) {
+                    public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
                         if (dir.equals(backupFolder)) {
                             return FileVisitResult.SKIP_SUBTREE;
                         }
@@ -109,7 +108,7 @@ public class BackupManager {
                     }
 
                     @Override
-                    public @NonNull FileVisitResult visitFile(@NonNull Path file, @NonNull BasicFileAttributes attrs) throws IOException {
+                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                         if (file.getFileName().toString().equals("session.lock")) {
                             return FileVisitResult.CONTINUE;
                         }
@@ -125,7 +124,7 @@ public class BackupManager {
                     }
 
                     @Override
-                    public @NonNull FileVisitResult visitFileFailed(@NonNull Path file, @NonNull IOException exc) {
+                    public FileVisitResult visitFileFailed(Path file, IOException exc) {
                         plugin.getLogger().warning("[Backup] Failed to read file: " + file + " - " + exc.getMessage());
                         return FileVisitResult.CONTINUE;
                     }
