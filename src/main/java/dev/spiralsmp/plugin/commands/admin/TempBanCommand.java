@@ -56,6 +56,10 @@ public class TempBanCommand implements SpiralCommand {
             return 0;
         }
 
+        if (!SpiralCommand.checkPunishable(source.getSender(), target.getUniqueId(), target)) {
+            return 0;
+        }
+
         Instant unbanInstant = Instant.now().plusSeconds(minutes * 60L);
         Bukkit.getBanList(BanListType.PROFILE).addBan(
                 target.getPlayerProfile(),

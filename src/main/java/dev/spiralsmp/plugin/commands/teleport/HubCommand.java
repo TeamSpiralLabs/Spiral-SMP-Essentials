@@ -5,6 +5,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.spiralsmp.plugin.commands.base.CommandInfo;
 import dev.spiralsmp.plugin.commands.base.SpiralCommand;
 import dev.spiralsmp.plugin.managers.CommandCooldownManager;
+import dev.spiralsmp.plugin.managers.LocationManager;
 import dev.spiralsmp.plugin.managers.WarmupManager;
 import dev.spiralsmp.plugin.utils.MessageUtil;
 import dev.spiralsmp.plugin.utils.SoundUtil;
@@ -29,12 +30,16 @@ public class HubCommand implements SpiralCommand {
                     if (!passesPreChecks(player)) return 0;
 
                     WarmupManager.getInstance().executeWithWarmup(player, getInfo().name(), "Teleporting", () -> {
-                        Location spawnLocation = Bukkit.getWorlds().getFirst().getSpawnLocation();
+                        LocationManager locationManager = LocationManager.getInstance();
+                        Location customHub = locationManager != null ? locationManager.getHub() : null;
+                        Location spawnLocation = customHub != null
+                                ? customHub
+                                : Bukkit.getWorlds().getFirst().getSpawnLocation();
 
                         player.teleportAsync(spawnLocation).thenAccept(success -> {
                             if (success) {
                                 SoundUtil.SUCCESS.play(player);
-                                MessageUtil.sendSuccessBar(player, "Teleported to World Spawn");
+                                MessageUtil.sendSuccessBar(player, customHub != null ? "Teleported to Hub" : "Teleported to World Spawn");
                                 CommandCooldownManager.getInstance().setCooldown(player, getInfo().name());
                             } else {
                                 SoundUtil.ERROR.play(player);

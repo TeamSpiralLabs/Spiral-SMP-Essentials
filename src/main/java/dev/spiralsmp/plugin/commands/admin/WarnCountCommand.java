@@ -14,6 +14,8 @@ import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
+import java.util.List;
+
 @SuppressWarnings("UnstableApiUsage")
 @CommandInfo(
         name = "warncount",
@@ -22,6 +24,8 @@ import org.bukkit.entity.Player;
         permission = "spiralsmp.warn.admin"
 )
 public class WarnCountCommand implements SpiralCommand {
+    private static final int MAX_RECENT_SHOWN = 5;
+
     @Override
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal(getInfo().name())
@@ -43,7 +47,8 @@ public class WarnCountCommand implements SpiralCommand {
             return 0;
         }
 
-        int warnCount = WarnManager.getInstance().getWarns(target.getUniqueId());
+        List<WarnManager.WarnRecord> history = WarnManager.getInstance().getWarnHistory(target.getUniqueId());
+        int warnCount = history.size();
         String displayName = target.getName() != null ? target.getName() : targetName;
 
         source.getSender().sendMessage(
@@ -51,6 +56,18 @@ public class WarnCountCommand implements SpiralCommand {
                         .append(Component.text(displayName).color(NamedTextColor.GOLD))
                         .append(Component.text(": ").color(NamedTextColor.GRAY))
                         .append(Component.text(warnCount).color(warnCount > 0 ? NamedTextColor.RED : NamedTextColor.GREEN)));
+
+        if (warnCount > 0) {
+            int start = Math.max(0, warnCount - MAX_RECENT_SHOWN);
+            for (int i = start; i < warnCount; i++) {
+                WarnManager.WarnRecord record = history.get(i);
+                source.getSender().sendMessage(
+                        Component.text("  #" + (i + 1) + ": ", NamedTextColor.DARK_GRAY)
+                                .append(Component.text(record.reason(), NamedTextColor.WHITE))
+                                .append(Component.text(" (by " + record.issuer() + ")", NamedTextColor.GRAY))
+                );
+            }
+        }
 
         if (source.getSender() instanceof Player player) SoundUtil.TICK.play(player);
         return 1;

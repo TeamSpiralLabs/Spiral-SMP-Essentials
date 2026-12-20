@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -44,5 +45,20 @@ class BackupManagerTest {
         BackupManager.cleanupOldBackups(tempDir, -1, LOGGER);
 
         assertTrue(Files.exists(backup));
+    }
+
+    @Test
+    void resolveExclusionsIncludesBackupFolderAndConfiguredPaths(@TempDir Path serverRoot) {
+        Path backups = serverRoot.resolve("backups");
+        Set<Path> exclusions = BackupManager.resolveExclusions(
+                serverRoot,
+                backups,
+                List.of("libraries", "logs", "../outside-root", "")
+        );
+
+        assertTrue(exclusions.contains(backups.normalize()));
+        assertTrue(exclusions.contains(serverRoot.resolve("libraries").normalize()));
+        assertTrue(exclusions.contains(serverRoot.resolve("logs").normalize()));
+        assertFalse(exclusions.contains(serverRoot.resolve("../outside-root").normalize()));
     }
 }

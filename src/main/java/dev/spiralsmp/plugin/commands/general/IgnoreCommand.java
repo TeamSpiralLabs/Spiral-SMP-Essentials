@@ -16,6 +16,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -35,7 +36,37 @@ public class IgnoreCommand implements SpiralCommand {
                         .executes(ctx -> executeAsPlayer(ctx, this::listIgnored))
                 )
                 .then(Commands.argument("target", StringArgumentType.word())
-                        .suggests(SpiralCommand.suggestOnlinePlayers())
+                        .suggests((ctx, builder) -> {
+                            String remaining = builder.getRemaining().toLowerCase();
+                            var viewer = ctx.getSource().getSender();
+                            VanishManager vanishManager = VanishManager.getInstance();
+                            Set<String> suggested = new LinkedHashSet<>();
+
+                            for (Player p : Bukkit.getOnlinePlayers()) {
+                                if (p.equals(viewer)) continue;
+                                if (vanishManager != null && !vanishManager.canSee(viewer, p)) continue;
+                                if (p.getName().toLowerCase().startsWith(remaining)) {
+                                    suggested.add(p.getName());
+                                }
+                            }
+
+                            if (viewer instanceof Player player) {
+                                IgnoreManager ignoreManager = IgnoreManager.getInstance();
+                                if (ignoreManager != null) {
+                                    for (UUID ignoredId : ignoreManager.getIgnored(player.getUniqueId())) {
+                                        String name = Bukkit.getOfflinePlayer(ignoredId).getName();
+                                        if (name != null && name.toLowerCase().startsWith(remaining)) {
+                                            suggested.add(name);
+                                        }
+                                    }
+                                }
+                            }
+
+                            for (String name : suggested) {
+                                builder.suggest(name);
+                            }
+                            return builder.buildFuture();
+                        })
                         .executes(ctx -> executeAsPlayer(ctx, player ->
                                 toggleIgnore(player, StringArgumentType.getString(ctx, "target"))))
                 );

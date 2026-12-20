@@ -54,6 +54,10 @@ public class BanCommand implements SpiralCommand {
             return 0;
         }
 
+        if (!SpiralCommand.checkPunishable(source.getSender(), target.getUniqueId(), onlineTarget)) {
+            return 0;
+        }
+
         String displayName = target.getName() != null ? target.getName() : targetName;
         Bukkit.getBanList(BanListType.PROFILE).addBan(
                 target.getPlayerProfile(),

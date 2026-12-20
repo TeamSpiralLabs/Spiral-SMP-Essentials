@@ -48,6 +48,10 @@ public class MuteCommand implements SpiralCommand {
             return 0;
         }
 
+        if (!SpiralCommand.checkPunishable(source.getSender(), target.getUniqueId(), target)) {
+            return 0;
+        }
+
         long durationMillis = minutes == -1 ? -1 : minutes * 60L * 1000L;
         MuteManager.getInstance().mute(target.getUniqueId(), durationMillis);
 

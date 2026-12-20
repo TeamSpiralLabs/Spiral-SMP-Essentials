@@ -12,8 +12,10 @@ import io.papermc.paper.command.brigadier.CommandSourceStack;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+import java.util.UUID;
 import java.util.function.ToIntFunction;
 
 @SuppressWarnings("UnstableApiUsage")
@@ -74,5 +76,20 @@ public interface SpiralCommand {
             }
             return builder.buildFuture();
         };
+    }
+
+    static boolean checkPunishable(CommandSender sender, UUID targetId, Player onlineTarget) {
+        if (sender instanceof Player actor && actor.getUniqueId().equals(targetId)) {
+            sender.sendMessage(Component.text("You cannot punish yourself.", NamedTextColor.RED));
+            SoundUtil.ERROR.play(actor);
+            return false;
+        }
+        if (onlineTarget != null && onlineTarget.hasPermission("spiralsmp.punish.exempt")
+                && sender instanceof Player actor && !actor.isOp()) {
+            sender.sendMessage(Component.text("You cannot punish this player.", NamedTextColor.RED));
+            SoundUtil.ERROR.play(actor);
+            return false;
+        }
+        return true;
     }
 }

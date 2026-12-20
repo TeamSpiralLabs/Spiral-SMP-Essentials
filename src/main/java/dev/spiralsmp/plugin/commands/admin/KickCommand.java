@@ -48,6 +48,10 @@ public class KickCommand implements SpiralCommand {
             return 0;
         }
 
+        if (!SpiralCommand.checkPunishable(source.getSender(), target.getUniqueId(), target)) {
+            return 0;
+        }
+
         Component kickMessage = Component.text("You have been kicked from the server.\n\nReason: ", NamedTextColor.RED)
                 .append(Component.text(reason, NamedTextColor.WHITE));
         target.kick(kickMessage);

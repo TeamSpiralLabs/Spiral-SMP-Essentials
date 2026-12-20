@@ -17,6 +17,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.WorldBorder;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 
@@ -25,6 +26,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.random.RandomGenerator;
 
 @SuppressWarnings("UnstableApiUsage")
 @CommandInfo(
@@ -130,8 +132,17 @@ public class RtpCommand implements SpiralCommand {
             return CompletableFuture.completedFuture(null); // Failed to find a spot
         }
 
-        int x = getRandomCoordinate(min, max);
-        int z = getRandomCoordinate(min, max);
+        WorldBorder border = world.getWorldBorder();
+        int[] coords = pickRingCoordinate(
+                min,
+                max,
+                border.getCenter().getX(),
+                border.getCenter().getZ(),
+                border.getSize() / 2.0,
+                ThreadLocalRandom.current()
+        );
+        int x = coords[0];
+        int z = coords[1];
 
         // load chunk
         return world.getChunkAtAsync(x >> 4, z >> 4).thenCompose(chunk -> {
@@ -155,8 +166,35 @@ public class RtpCommand implements SpiralCommand {
         });
     }
 
-    private int getRandomCoordinate(int min, int max) {
-        int coord = ThreadLocalRandom.current().nextInt(min, max + 1);
-        return ThreadLocalRandom.current().nextBoolean() ? coord : -coord;
+    static int[] pickRingCoordinate(
+            int minRadius,
+            int maxRadius,
+            double centerX,
+            double centerZ,
+            double borderHalfSize,
+            RandomGenerator rng
+    ) {
+        double safeHalf = Math.max(0.0, borderHalfSize - 16.0);
+        double effectiveMax = Math.min(maxRadius, safeHalf);
+        double effectiveMin = Math.min(minRadius, effectiveMax);
+
+        double theta = rng.nextDouble() * 2.0 * Math.PI;
+        double minSq = effectiveMin * effectiveMin;
+        double maxSq = effectiveMax * effectiveMax;
+        double radius = Math.sqrt(rng.nextDouble() * (maxSq - minSq) + minSq);
+
+        int x = (int) Math.round(centerX + radius * Math.cos(theta));
+        int z = (int) Math.round(centerZ + radius * Math.sin(theta));
+
+        if (safeHalf > 0.0) {
+            int minX = (int) Math.ceil(centerX - safeHalf);
+            int maxX = (int) Math.floor(centerX + safeHalf);
+            int minZ = (int) Math.ceil(centerZ - safeHalf);
+            int maxZ = (int) Math.floor(centerZ + safeHalf);
+            x = Math.max(minX, Math.min(maxX, x));
+            z = Math.max(minZ, Math.min(maxZ, z));
+        }
+
+        return new int[]{x, z};
     }
 }

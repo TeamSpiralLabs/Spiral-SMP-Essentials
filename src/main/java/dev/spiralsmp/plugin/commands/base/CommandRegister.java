@@ -12,9 +12,11 @@ import dev.spiralsmp.plugin.commands.general.PingCommand;
 import dev.spiralsmp.plugin.commands.general.PlayertimeCommand;
 import dev.spiralsmp.plugin.commands.general.ReplyCommand;
 import dev.spiralsmp.plugin.commands.general.RulesCommand;
+import dev.spiralsmp.plugin.commands.teleport.DelHomeCommand;
 import dev.spiralsmp.plugin.commands.teleport.HomeCommand;
 import dev.spiralsmp.plugin.commands.teleport.HubCommand;
 import dev.spiralsmp.plugin.commands.teleport.RtpCommand;
+import dev.spiralsmp.plugin.commands.teleport.SetHomeCommand;
 import dev.spiralsmp.plugin.commands.teleport.tpa.TpAcceptCommand;
 import dev.spiralsmp.plugin.commands.teleport.tpa.TpCancelCommand;
 import dev.spiralsmp.plugin.commands.teleport.tpa.TpDenyCommand;
@@ -40,8 +42,10 @@ public class CommandRegister {
         commands.add(new UnmuteCommand());
         commands.add(new WarnCommand());
         commands.add(new WarnCountCommand());
+        commands.add(new ClearWarnsCommand());
         commands.add(new BanCommand());
         commands.add(new TempBanCommand());
+        commands.add(new UnbanCommand());
         commands.add(new KickCommand());
         commands.add(new VanishCommand());
         commands.add(new FlyCommand());
@@ -70,10 +74,13 @@ public class CommandRegister {
 
         if (plugin.getConfig().getBoolean("modules.hub", true)) {
             commands.add(new HubCommand());
+            commands.add(new SetHubCommand());
         }
 
         if (plugin.getConfig().getBoolean("modules.home", true)) {
             commands.add(new HomeCommand());
+            commands.add(new SetHomeCommand());
+            commands.add(new DelHomeCommand());
         }
 
         if (plugin.getConfig().getBoolean("modules.rtp", true)) {

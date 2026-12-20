@@ -43,9 +43,18 @@ public class WarnCommand implements SpiralCommand {
             return 0;
         }
 
-        int totalWarns = WarnManager.getInstance().addWarn(target.getUniqueId());
+        if (!SpiralCommand.checkPunishable(source.getSender(), target.getUniqueId(), target)) {
+            return 0;
+        }
 
-        target.sendMessage(Component.text("You have been warned! ").color(NamedTextColor.RED).append(Component.text("Reason: " + reason).color( NamedTextColor.WHITE)));
+        int totalWarns = WarnManager.getInstance().addWarn(
+                target.getUniqueId(),
+                reason,
+                source.getSender().getName()
+        );
+
+        target.sendMessage(Component.text("You have been warned! ").color(NamedTextColor.RED)
+                .append(Component.text("Reason: " + reason).color(NamedTextColor.WHITE)));
         SoundUtil.ERROR.play(target);
 
         source.getSender().sendMessage(

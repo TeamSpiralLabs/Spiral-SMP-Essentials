@@ -5,6 +5,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.spiralsmp.plugin.commands.base.CommandInfo;
 import dev.spiralsmp.plugin.commands.base.SpiralCommand;
 import dev.spiralsmp.plugin.managers.CommandCooldownManager;
+import dev.spiralsmp.plugin.managers.LocationManager;
 import dev.spiralsmp.plugin.managers.WarmupManager;
 import dev.spiralsmp.plugin.utils.MessageUtil;
 import dev.spiralsmp.plugin.utils.SoundUtil;
@@ -15,7 +16,7 @@ import org.bukkit.Location;
 @SuppressWarnings("UnstableApiUsage")
 @CommandInfo(
         name = "home",
-        description = "Teleports the player to their respawn point.",
+        description = "Teleports the player to their home or respawn point.",
         aliases = {"base"},
         requiresCombatCheck = true,
         requiresCooldownCheck = true
@@ -27,15 +28,18 @@ public class HomeCommand implements SpiralCommand {
                 .executes(ctx -> executeAsPlayer(ctx, player -> {
                     if (!passesPreChecks(player)) return 0;
 
-                    Location respawnPoint = player.getRespawnLocation();
-                    if (respawnPoint == null) {
+                    LocationManager locationManager = LocationManager.getInstance();
+                    Location savedHome = locationManager != null ? locationManager.getHome(player.getUniqueId()) : null;
+                    Location target = savedHome != null ? savedHome : player.getRespawnLocation();
+
+                    if (target == null) {
                         SoundUtil.ERROR.play(player);
-                        MessageUtil.sendErrorBar(player, "You don't have a respawn location set");
+                        MessageUtil.sendErrorBar(player, "You don't have a home or respawn location set");
                         return 0;
                     }
 
                     WarmupManager.getInstance().executeWithWarmup(player, getInfo().name(), "Teleporting", () -> {
-                        player.teleportAsync(respawnPoint).thenAccept(success -> {
+                        player.teleportAsync(target).thenAccept(success -> {
                             if (success) {
                                 SoundUtil.SUCCESS.play(player);
                                 MessageUtil.sendSuccessBar(player, "Teleported to Home");
